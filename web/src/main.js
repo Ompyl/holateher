@@ -373,7 +373,10 @@ try {
 } catch (e) { console.warn("loks.csv not loaded", e); }
 S.freightIds = new Set(S.own.keys());
 
-await tb.start();
+try { await tb.start(); } catch (e) { S.error = e.message; }
+// On GitHub Pages the API is cross-origin. Devices inside the Tailscale network resolve the Funnel host to a
+// private address, and Chrome blocks public pages from reaching private addresses: open the Pi's own page there.
+if (API && S.ts == null && /network error/.test(S.error || "")) location.replace(API + location.search + location.hash);
 if (S.sel) select(S.sel, true);
 /** @type {any} */ (window).__map = map;
 /** @type {any} */ (window).__tb = tb;
