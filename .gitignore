@@ -1,0 +1,6 @@
+node_modules/
+dist/
+**/check/out/
+data/
+__pycache__/
+*.tmp

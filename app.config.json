@@ -1,0 +1,12 @@
+{
+  "name": "holateher",
+  "title": "holateher - freight trains in Hungary",
+  "brand": "hol a |teher",
+  "port": 8772,
+  "timezone": "Europe/Budapest",
+  "center": [
+    19.4,
+    47.2
+  ],
+  "zoom": 6.3
+}

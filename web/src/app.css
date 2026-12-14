@@ -1,0 +1,32 @@
+/* holateher: own parts on top of kit.css */
+.sub { margin-top:10px; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.seg.ranges { border:1px solid var(--line); }
+.seg.ranges button { padding:3px 8px; font-size:12px; }
+.legend { display:flex; gap:9px; flex-wrap:wrap; font-size:11px; color:var(--muted); margin-top:5px; }
+.legend i { display:inline-block; width:14px; height:4px; border-radius:2px; margin-right:4px; vertical-align:2px; }
+.nowrap { white-space:nowrap; }
+#detail a, #locos a { color:var(--accent); }
+
+#locoBtn { background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:3px 10px; cursor:pointer; white-space:nowrap; }
+#locoBtn.on { box-shadow:inset 0 -2px 0 var(--accent); }
+#locos { position:absolute; z-index:14; top:52px; left:10px; right:10px; bottom:74px; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+#locos[hidden] { display:none; }
+#locos .bar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
+#locos .bar input { flex:1; max-width:320px; background:var(--hi); border:1px solid var(--line); border-radius:7px; padding:5px 8px; outline:none; }
+#locos .bar button { background:var(--hi); border:1px solid var(--line); border-radius:7px; padding:4px 10px; cursor:pointer; }
+#locos .bar .close { margin-left:auto; font-size:20px; line-height:16px; }
+#locoTable { overflow:auto; flex:1; }
+#locoTable table { border-collapse:collapse; width:100%; font-size:12.5px; }
+#locoTable th { position:sticky; top:0; background:#1b262b; color:var(--muted); font-weight:400; text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); }
+#locoTable th[data-sort] { cursor:pointer; } #locoTable th.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+#locoTable td { padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+#locoTable tr[data-id] { cursor:pointer; } #locoTable tr[data-id]:hover { background:var(--hi); }
+#locoTable td.fr { color:#ff8c1a; font-weight:600; }
+@media (max-width: 700px) {
+  #locos { top:48px; left:0; right:0; bottom:0; border-radius:0; }
+  #locoTable td:nth-child(3), #locoTable th:nth-child(3) { display:none; }
+}
+@media (max-width:760px) {
+  #locoBtn { margin-left:auto; }
+  #locoBtn ~ #menuBtn, header #menuBtn { margin-left:0; }
+}

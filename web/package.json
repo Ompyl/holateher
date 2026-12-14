@@ -1,0 +1,20 @@
+{
+  "name": "holateher-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p jsconfig.json",
+    "check": "node check/check.mjs",
+    "test": "node check/unit.mjs && python ../server/test_railkit.py && python ../server/test_holateher.py"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.20.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.0"
+  }
+}

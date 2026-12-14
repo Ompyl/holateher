@@ -1,0 +1,136 @@
+/* railmap kit – shared look of the train maps (dark panels on a dark map). */
+:root { --bg:#1b262b; --panel:rgba(27,38,43,.9); --line:#34464f; --text:#e6eef0; --muted:#9fb2b8; --accent:#4fc3f7; --hi:#24323a;
+        --brand:#ff8c1a; --ok:#7cff4f; --late:#ffb300; --vlate:#ff4d6d; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px Roboto, "Segoe UI", system-ui, sans-serif; color-scheme:dark; overflow:hidden; }
+button, input, select { font:inherit; color:inherit; }
+a { color:var(--accent); }
+#map { position:absolute; inset:0; background:var(--bg); }
+.maplibregl-ctrl-attrib { background:rgba(27,38,43,.75) !important; color:var(--muted); font-size:11px; }
+.maplibregl-ctrl-attrib a { color:var(--muted); }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:58px; }
+/* desktop: zoom buttons + attribution left of the side list (it covers the right edge) */
+@media (min-width:761px) { .maplibregl-ctrl-bottom-right { right:345px; } }
+.maplibregl-popup-content { background:rgba(20,29,33,.96); color:var(--text); border:1px solid var(--line); padding:5px 8px; font-size:12px; border-radius:7px; }
+.maplibregl-popup-tip { display:none; }
+.panel { background:var(--panel); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:1px solid var(--line); }
+.muted { color:var(--muted); font-size:12px; }
+.small { font-size:11px; }
+.ok { color:var(--ok); } .late { color:var(--late); } .vlate { color:var(--vlate); }
+
+/* header */
+header { position:absolute; z-index:10; top:0; left:0; right:0; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+         padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); border-width:0 0 1px; }
+header .brand { font-size:18px; font-weight:700; letter-spacing:.3px; }
+header .brand span { color:var(--brand); }
+#status { color:var(--muted); font-size:13px; }
+#status .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ff3b3b; margin-right:6px; vertical-align:0; }
+#status:not(.hist) .dot { animation:pulse 1.6s ease-out infinite; }
+#status.hist .dot { background:var(--late); }
+#status.paused .dot { background:#56666d; animation:none; }
+#status .warn { color:var(--late); }
+.chips { display:flex; gap:5px; flex-wrap:wrap; }
+.chip { border:1px solid var(--line); border-radius:12px; padding:2px 9px; cursor:pointer; user-select:none; background:var(--hi); font-size:13px; white-space:nowrap; }
+.chip.off { opacity:.35; }
+.chip.focus { border-color:var(--c, var(--brand)); box-shadow:inset 0 0 0 1px var(--c, var(--brand)); }
+.chip i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:0; }
+#menuBtn { display:none; margin-left:auto; background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:3px 10px; cursor:pointer; }
+
+/* segmented buttons (railway layer switcher and similar) */
+.seg { display:flex; border-radius:9px; overflow:hidden; font-size:13px; }
+.seg button { background:transparent; border:0; border-right:1px solid var(--line); padding:5px 10px; cursor:pointer; color:var(--muted); white-space:nowrap; }
+.seg button:last-child { border-right:0; }
+.seg button:hover { color:var(--text); }
+.seg button.on { background:var(--hi); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+/* railway layer switcher: button with the mode's pictogram + list (basemap.js railSwitcher) */
+#railCtl { position:absolute; z-index:13; top:calc(52px + env(safe-area-inset-top)); left:10px; }
+.railbtn { display:flex; align-items:center; gap:7px; height:32px; padding:0 8px 0 9px; border-radius:9px; cursor:pointer;
+           background:var(--panel); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); border:1px solid var(--line); font-size:13px; }
+.railbtn:hover, .railsel.open .railbtn { background:var(--hi); }
+.railbtn svg { width:17px; height:17px; flex:none; }
+.railbtn .rl { color:var(--muted); }
+.railbtn b { font-weight:600; }
+.railbtn .chev { width:14px; height:14px; color:var(--muted); transition:transform .15s; }
+.railsel.open .chev { transform:rotate(180deg); }
+.railmenu { position:absolute; top:calc(100% + 6px); left:0; min-width:270px; padding:5px; display:flex; flex-direction:column; gap:2px;
+            background:rgba(27,38,43,.97); border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.railmenu[hidden] { display:none; }
+.railmenu button { display:flex; align-items:center; gap:11px; padding:7px 10px; border:0; border-radius:8px; background:transparent; text-align:left; cursor:pointer; }
+.railmenu button:hover { background:var(--hi); }
+.railmenu button[aria-selected="true"] { background:rgba(79,195,247,.16); box-shadow:inset 3px 0 0 var(--accent); }
+.railmenu svg { width:22px; height:22px; flex:none; }
+.railmenu span { display:flex; flex-direction:column; line-height:1.25; }
+.railmenu b { font-weight:600; }
+.railmenu small { color:var(--muted); font-size:11.5px; }
+
+/* side list */
+#side { position:absolute; z-index:10; top:52px; right:10px; bottom:74px; width:330px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; }
+#side .sec { padding:8px 10px; border-bottom:1px solid var(--line); }
+#side h3 { margin:0 0 5px; font-size:12px; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+#search { width:100%; background:var(--hi); border:1px solid var(--line); border-radius:7px; padding:5px 8px; outline:none; }
+#list { overflow:auto; flex:1; }
+#list .row { padding:6px 10px; border-bottom:1px solid var(--line); cursor:pointer; line-height:1.35; }
+#list .row:hover, #list .row.sel { background:var(--hi); }
+
+/* detail panel */
+#detail { position:absolute; z-index:11; left:10px; bottom:74px; width:min(430px, calc(100% - 20px)); max-height:calc(100% - 180px);
+          overflow:auto; border-radius:10px; padding:10px 12px; display:none; }
+#detail .close { float:right; cursor:pointer; color:var(--muted); font-size:22px; line-height:18px; padding:0 2px; }
+#detail .title { font-size:17px; font-weight:700; }
+#detail table { border-collapse:collapse; width:100%; font-size:12px; margin-top:6px; }
+#detail td, #detail th { padding:3px 4px; border-bottom:1px solid var(--line); text-align:left; }
+#detail th { color:var(--muted); font-weight:400; }
+#detail tr.jump { cursor:pointer; } #detail tr.jump:hover { background:var(--hi); }
+#detail tr.now td { background:rgba(79,195,247,.15); }
+#detail .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin-top:6px; font-size:13px; }
+#detail .kv b { color:var(--muted); font-weight:400; }
+#detail .sub { margin-top:10px; font-weight:500; font-size:13px; }
+
+/* time bar: live button, day picker with calendar, snapshot slider, play controls */
+#timebar { position:absolute; z-index:12; left:0; right:0; bottom:0; display:flex; align-items:center; gap:8px;
+           padding:8px 12px calc(8px + env(safe-area-inset-bottom)); border-width:1px 0 0; }
+#timebar button { background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+#timebar button:hover { border-color:var(--muted); }
+#timebar button:disabled { opacity:.35; cursor:default; }
+#timebar .live.on { background:#4a1b20; border-color:#a8323e; }
+#timebar .live::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#ff3b3b; margin-right:6px; vertical-align:0; }
+#timebar .live.on::before { animation:pulse 1.6s ease-out infinite; }
+#timebar .live:not(.on)::before { background:#56666d; }
+@keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(255,59,59,.85); } 70% { box-shadow:0 0 0 7px rgba(255,59,59,0); } 100% { box-shadow:0 0 0 0 rgba(255,59,59,0); } }
+#timebar .grp { display:flex; gap:4px; align-items:center; }
+#timebar .daywrap { position:relative; }
+#timebar .daybtn { min-width:104px; }
+#timebar .slider { flex:1; min-width:80px; accent-color:var(--accent); }
+#timebar .when { min-width:118px; text-align:right; font-variant-numeric:tabular-nums; }
+.cal { display:none; position:absolute; bottom:calc(100% + 10px); left:-30px; width:252px; padding:10px; border-radius:10px; z-index:20; }
+.cal.open { display:block; background:#1b262b; }
+.cal .calhd { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-weight:500; }
+.cal .calhd button { padding:2px 10px; }
+.cal .calgrid { display:grid; grid-template-columns:repeat(7, 1fr); grid-template-rows:20px repeat(6, 30px); gap:3px; }
+.cal .dow { text-align:center; font-size:11px; color:var(--muted); padding:2px 0; }
+.cal .calgrid button { padding:5px 0 !important; border-radius:7px; font-size:13px; font-variant-numeric:tabular-nums; }
+.cal .calgrid button:disabled { opacity:.25; background:transparent; border-color:transparent; }
+.cal .calgrid button.today { border-color:var(--muted); }
+.cal .calgrid button.sel { background:var(--accent); border-color:var(--accent); color:#0d1418; font-weight:700; }
+
+/* debug view (debug.js, F3) */
+.rm-debug { position:fixed; z-index:30; left:10px; top:calc(100px + env(safe-area-inset-top)); pointer-events:none;
+            font:12px/1.4 ui-monospace, Consolas, "DejaVu Sans Mono", monospace; color:#e8e8e8; max-height:calc(100% - 200px); overflow:hidden; }
+.rm-debug span { display:block; width:fit-content; max-width:calc(100vw - 20px); padding:0 4px; background:rgba(0,0,0,.6);
+                 white-space:pre-wrap; text-shadow:1px 1px 0 #000; }
+
+@media (max-width:760px) {
+  #menuBtn { display:block; }
+  #side { display:none; left:10px; right:10px; width:auto; top:calc(96px + env(safe-area-inset-top)); bottom:110px; }
+  #side.open { display:flex; }
+  header .brand { font-size:16px; }
+  #status { order:5; width:100%; }
+  #railCtl { top:calc(96px + env(safe-area-inset-top)); }
+  .railbtn .rl { display:none; }
+  .rm-debug { font-size:10px; top:calc(140px + env(safe-area-inset-top)); }
+  #detail { left:0; right:0; width:auto; bottom:110px; max-height:45%; border-radius:12px 12px 0 0; }
+  #timebar { flex-wrap:wrap; }
+  #timebar .slider { order:9; flex-basis:100%; }
+  #timebar .when { min-width:0; margin-left:auto; }
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:100px; }
+}

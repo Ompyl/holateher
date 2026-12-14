@@ -1,0 +1,31 @@
+{
+  "version": "1.3.1",
+  "commit": "faa4d3d",
+  "updated": "2026-12-14",
+  "files": {
+    "deploy/app.service": "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
+    "deploy/deploy.ps1": "7725e9445d5ce5ed489f00196dd86fbdcdd24a0371214bbae47dc3b95f462dce",
+    "server/railkit/__init__.py": "a6503f9f34d217de82dc563bb4b2f9f0e3c38b898a41e22aa7fe5f96a838eea7",
+    "server/railkit/brouter.py": "e4aed38a6a82b9c784aa567b9732e347724d0e9f5b33c65aa05f08fcb0bbcc0c",
+    "server/railkit/details.py": "790da8b0754e2976c4fcd11f626c90e532ef50466e3bb38031501b79293c0a05",
+    "server/railkit/hafas.py": "1aea104e945166feaaf39a8ff33b1af6180f04c1323ad4c5eb7c09fb8c2c31f2",
+    "server/railkit/ormstyle.py": "bcbb311d58a25fd6b7acdd9122947c10595d344063f29aaf7d2b5241347d84e6",
+    "server/railkit/poller.py": "7232187bf15dba58fa1f26b965590471dfc1d0bf7e6befd7e588ac9a331d3ed2",
+    "server/railkit/rawlog.py": "4697eeb8f23f68ac3d110da9d976830d8f20b3f24c2f38368a2a1ba2a1a38800",
+    "server/railkit/snapstore.py": "4a3ec324937c5861aa552f5c5bc81cd13b8289db62a4c52e4dfe2f481051b96e",
+    "server/railkit/timeutil.py": "6018f3928580ec5d50cc732bbf28a96ce97183845fa86447fdfefc4f7288ca74",
+    "server/railkit/visits.py": "baf910b6abbff0b06e51790d7ccfc36191d078a28170e913d9e36bbd37a6395f",
+    "server/railkit/web.py": "619f520384ca507e7897b21bc9089eedb147f74668bd900b1952831bfa363d62",
+    "server/test_railkit.py": "4b847f72f74de5acff4a733c999686a3d21b3fcd8c1a0f081bc7c53879f94570",
+    "web/check/check.mjs": "63add6851b790b89310e7ce28d0a9033b3794038eac5acd51486432caa2a8083",
+    "web/check/unit.mjs": "4bb36cc6e911973a3b269f2e499879f49180b8c6ea1c4386a1274b38feffdff6",
+    "web/src/kit/basemap.js": "6572125c3be23bef38173b9ca48ee4c05a411276572e4209a8c3ace2581331d8",
+    "web/src/kit/calendar.js": "801bdb42b2d7a67a8db44a7634ff65302cff42ae66cc138729e0f288c73178e1",
+    "web/src/kit/debug.js": "5231dd1dd348785e11f23eda67959fdc714631d32acf75c86b165b29db36a2fb",
+    "web/src/kit/kit.css": "1684a82e84fda5cf09c999528af1c66b959d83b9223501736cc280f1d41eaad5",
+    "web/src/kit/panels.js": "d9f6959088dbf3aa24ba7ed858f0115fdcc26702879f8931512e9ceddf13f2c8",
+    "web/src/kit/timebar.js": "05efbafc412492b9f5783292ca12cbe9c8d95193a2cb0052e8eed39c26680b6a",
+    "web/src/kit/trains.js": "1c96200a776de4fde7cbf63f5947b6bb80e121f0f2b9a07a26c658a0ada38cde",
+    "web/src/kit/util.js": "2549e3ab1261819f59eb8f6d094b7219ec935be2644693f30555a1f5747f95fa"
+  }
+}
