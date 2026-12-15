@@ -171,7 +171,11 @@ class SyncPoller:
     def _fail(self, e):
         self.errors += 1
         self.last_error = f"{time.strftime('%H:%M')} {e}"
-        delay = min(self.backoff[0] * 2 ** (self.errors - 1), self.backoff[1])
+        if isinstance(e, OSError) and not isinstance(e, urllib.error.HTTPError):
+            # no answer at all (our line or DNS is down): waiting longer would only lose updates, it spares nobody
+            delay = min(5 * self.errors, 25)
+        else:
+            delay = min(self.backoff[0] * 2 ** (self.errors - 1), self.backoff[1])
         self.next_poll = time.time() + delay * random.uniform(0.8, 1.2)
         self.up.etag = None   # fetch the whole file next time
         log(f"poll failed ({self.errors}x): {e}; retry in {self.next_poll - time.time():.0f} s")

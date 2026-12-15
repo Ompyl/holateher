@@ -3,7 +3,9 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
+import urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emig            # noqa: E402
@@ -33,6 +35,20 @@ class ParseTest(unittest.TestCase):
             emig.parse(b'{"trains": "nope"}')
         with self.assertRaises(ValueError):
             emig.parse(b"[]")
+
+
+class PollerTest(unittest.TestCase):
+    def wait_after(self, error, times):
+        p = emig.SyncPoller(type("Up", (), {"etag": None})(), None)
+        for _ in range(times):
+            p._fail(error)
+        return p.next_poll - time.time()
+
+    def test_backoff(self):
+        offline = urllib.error.URLError("Temporary failure in name resolution")
+        self.assertLess(self.wait_after(offline, 8), 31)                           # back at once when the line is back
+        refused = urllib.error.HTTPError("u", 503, "busy", None, None)
+        self.assertGreater(self.wait_after(refused, 8), 400)                       # the server has trouble: leave it alone
 
 
 class StoreTest(unittest.TestCase):

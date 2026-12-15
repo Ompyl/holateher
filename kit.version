@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "commit": "9da8492",
+  "version": "1.4.1",
+  "commit": "a782a74",
   "updated": "2026-12-16",
   "files": {
     "deploy/app.service": "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
@@ -28,7 +28,7 @@
     "web/src/kit/symbols.js": "3225b39b93a3d6c25901d508683b62827113df1b0f543067a05d73382db297af",
     "web/src/kit/timebar.js": "807077e894c1410cfa93fb04a79721e43b731ad303d370f731b66ad116ebc893",
     "web/src/kit/track.js": "71dfe00bb7be8d29ca254e225592b573ba74dbc2febf1e55080ad1780a611d3e",
-    "web/src/kit/trackbar.js": "3eec03fa7c1efdbec5c9a4026c88f23fbb72a427c3479edf481514093208d8ea",
+    "web/src/kit/trackbar.js": "a1a64cfd7407d835494a9e0066e229b2382fa1c99629dc059324003888231ab6",
     "web/src/kit/trains.js": "1c96200a776de4fde7cbf63f5947b6bb80e121f0f2b9a07a26c658a0ada38cde",
     "web/src/kit/util.js": "2549e3ab1261819f59eb8f6d094b7219ec935be2644693f30555a1f5747f95fa"
   }

@@ -161,7 +161,7 @@ export class Trackbar {
       return;
     }
     if (seq !== this.seq) return;
-    const at = opt.at ?? (opt.keep && !this.live ? this.t.times[this.cur] : null);
+    const at = opt.at ?? (opt.keep && !this.atEnd ? this.t.times[this.cur] : null);
     this.all = d.points.filter(p => p[1] != null);
     this.points = this.all;
     this.runs = d.runs || {};
@@ -185,12 +185,15 @@ export class Trackbar {
     const prev = this.points[this.points.length - 2], same = (a, b) => a && a[1] === b[1] && a[2] === b[2] && a[5] === b[5];
     if (same(last, p) && same(prev, p)) this.points[this.points.length - 1] = p; else this.points.push(p);
     Object.assign(this.runs, runs || {});
-    this.build(this.live ? null : this.t.times[this.cur]);
+    this.build(this.atEnd ? null : this.t.times[this.cur]);
   }
 
   /** @param {number|null} [at] */
   build(at = null) {
     const T = this.o.time, pts = this.points, u = this.ui;
+    // a moment inside a stand-still has no point of its own: add it, else the slider would jump to the end of the stop
+    const next = at == null ? -1 : pts.findIndex(p => p[0] >= at), a = pts[next - 1], z = pts[next];
+    if (a && z[0] > at && a[1] === z[1] && a[2] === z[2]) pts.splice(next, 0, [at, ...a.slice(1)]);
     this.t = analyseTrack(pts);
     this.o.layer.set(pts.length ? this.t : null, { minStopS: this.range > 1 ? MULTI_DAY_MIN_STOP_S : 0 });
     // trains: consecutive points of the same run
@@ -218,7 +221,7 @@ export class Trackbar {
     }
     let i = pts.length - 1;
     if (at != null) { i = this.t.times.findIndex(t => t >= at); if (i < 0) i = pts.length - 1; }
-    this.to(i, this.playing);
+    this.to(i, this.playing || at != null);   // a given moment is never live, even when the track ends there
   }
 
   // ------------------------------------------------------------ slider, playback
@@ -245,6 +248,7 @@ export class Trackbar {
     });
     this.o.onMove?.(this);
   }
+  get atEnd() { return this.live || (!this.playing && this.cur >= this.t.times.length - 1); }
   /** shown moment (unix seconds) */
   get ts() { return this.t.times[this.cur] ?? null; }
 

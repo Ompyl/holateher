@@ -87,6 +87,16 @@ export default async function (page, { shot, fail, idle }) {
   if (!(await page.locator("#status.hist").count())) fail("status does not show history mode");
   await open();
   if (await page.locator("#trackbar .live.on").count()) fail("a vehicle opened in the past is live");
+  // the same for one that has been standing all the time (no stored point at that moment)
+  const still = await page.evaluate(async () => {
+    const w = /** @type {any} */ (window), at = w.__S.ts;
+    for (const v of w.__S.vehicles.filter(x => !x.moving).slice(0, 5)) {
+      await w.__bar.open(v.id, { at });
+      if (w.__bar.live || w.__bar.ts !== at) return `${v.id}: live ${w.__bar.live}, ${w.__bar.ts} instead of ${at}`;
+    }
+    return "";
+  });
+  if (still) fail(`standing vehicle not opened at the past moment (${still})`);
   await page.keyboard.press("l"); await wait(1200);
   if (/[#&]t=/.test(page.url())) fail("t= still in the URL after going live from a vehicle");
   await page.keyboard.press("Escape"); await wait(400);
