@@ -5,16 +5,19 @@ with every position recorded since 2026-12-15 (time travel over all of it).
 
 Site: https://ompyl.github.io/holateher/ (also https://spi.tail1bef37.ts.net/holateher/ straight from the Pi)
 
-- **Map**: freight trains (type T), freight locos without a freight train (every loco that ran a freight train
-  since the recording started, plus the own list), optionally passenger trains and every other vehicle with GPS.
+- **Map**: OpenStreetMap greyed out, pale railway lines, every vehicle as the front of its loco. Freight trains glow orange
+  with their number, idle freight locos are faint (every loco that ran a freight train since the recording started, plus the
+  own list); passenger trains and all other vehicles can be switched on.
 - **Time bar**: any moment since the recording started, play / step, calendar.
-- **Vehicle**: click → track of the last 24 h / 3 / 7 / 14 days coloured by speed, the trains it ran (click a row to
-  jump there), last freight train, links to Google Maps / OpenRailwayMap / photos. Link: `?loco=<EVN>[&days=3]`.
-- **Loco table** ("Locos"): every freight loco with last freight train, number of freight runs, state now;
+- **Click a train**: its last 24 h (or this train / 3 / 7 / 14 days) coloured by speed, with stops, direction arrows and the
+  trains it ran; slider and playback (1x–100x) over its way. Link: `?loco=<EVN>[&days=3][&day=2026-12-15]`.
+  Keys: Space play, ← → step, A D day, Q E playback speed, L live, Esc close.
+- **List / Locos**: searchable list of what is on the map; table of every freight loco with last freight train, number of freight runs, state now;
   export as CSV for Excel.
 
 Data: the emig feed of [holavonat.is](https://holavonat.is/) (`https://cdn.holavonat.is/emig_data_v1.json`),
-used with permission of its maintainer. Map: © OpenStreetMap contributors, OpenFreeMap, OpenRailwayMap.
+used with permission of its maintainer. Loco pictures: [realtimenext.hu](https://realtimenext.hu/),
+used with permission. Map: © OpenStreetMap contributors, OpenRailwayMap.
 
 ## How it works
 
@@ -32,6 +35,8 @@ GitHub Pages (web/dist, built by Actions) ──> API through the Funnel (CORS f
   feed. ~32 bytes per row; about 15–40 MB a day, 10–15 GB a year.
 - `server/server.py` – API (`api/state`, `api/snapshots`, `api/vehicle`, `api/days`, `api/locos`), raw answers of
   the last 2 days in `data/raw/`.
+- `tools/fetch-icons.py`, `tools/build-icons.py` – one-time download of the loco pictures and which series has which picture
+  (`web/public/icons/`, `web/public/data/vehicles.json`); the page never asks realtimenext.hu for anything.
 - `web/src/main.js` – the page (railmap kit: `web/src/kit/`, `server/railkit/` are kit-owned, see `kit.version`).
 
 ## Maintaining the loco list
@@ -45,6 +50,7 @@ Locos that run a freight train are found automatically; the list adds type, desc
 ```
 python server/server.py --demo        # replays server/tests/samples (no upstream), http://localhost:8772
 python server/server.py --replay DIR  # stores saved answers (*.json / *.json.gz) into data/replay.sqlite
+python server/server.py --db FILE     # serves a copy of the Pi's emig.sqlite, no upstream
 cd web && npm run dev                 # frontend with hot reload: http://localhost:5173
 cd web && npm run build && npm run check -- --steps check/steps.mjs   # browser check (demo server running)
 cd web && npm run typecheck && npm test

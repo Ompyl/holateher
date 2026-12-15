@@ -6,7 +6,7 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--text); fon
 button, input, select { font:inherit; color:inherit; }
 a { color:var(--accent); }
 #map { position:absolute; inset:0; background:var(--bg); }
-.maplibregl-ctrl-attrib { background:rgba(27,38,43,.75) !important; color:var(--muted); font-size:11px; }
+.maplibregl-ctrl-attrib { background:rgba(27,38,43,.75) !important; color:var(--muted) !important; font-size:11px; }
 .maplibregl-ctrl-attrib a { color:var(--muted); }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:58px; }
 /* desktop: zoom buttons + attribution left of the side list (it covers the right edge) */
@@ -133,4 +133,66 @@ header .brand span { color:var(--brand); }
   #timebar .slider { order:9; flex-basis:100%; }
   #timebar .when { min-width:0; margin-left:auto; }
   .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:100px; }
+}
+
+/* side list closed until the List button is pressed (bindMenu collapsed) */
+@media (min-width:761px) {
+  .side-collapsed #menuBtn { display:block; }
+  .side-collapsed #side:not(.open) { display:none; }
+  .side-collapsed:not(.side-open) .maplibregl-ctrl-bottom-right { right:0; }
+}
+
+/* time bar of one vehicle (trackbar.js): replaces the global one while open */
+#trackbar { position:absolute; z-index:12; left:0; right:0; bottom:0; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); border-width:1px 0 0; }
+#trackbar[hidden], .trackbar-open #timebar { display:none; }
+#trackbar .row { display:flex; align-items:center; gap:10px; }
+#trackbar .row + .row { margin-top:7px; }
+#trackbar button { background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+#trackbar button:hover { border-color:var(--muted); }
+#trackbar button:disabled { opacity:.35; cursor:default; }
+#trackbar .play { width:40px; height:34px; padding:0; font-size:15px; }
+#trackbar .time { font-size:18px; font-weight:600; line-height:1.1; min-width:62px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#trackbar .time small { display:block; font-size:11px; font-weight:400; color:var(--muted); }
+#trackbar .live::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#56666d; margin-right:6px; }
+#trackbar .live.on { background:#4a1b20; border-color:#a8323e; }
+#trackbar .live.on::before { background:#ff3b3b; animation:pulse 1.6s ease-out infinite; }
+#trackbar .slider { flex:1; min-width:60px; accent-color:var(--accent); }
+#trackbar .speed { min-width:52px; font-variant-numeric:tabular-nums; }
+#trackbar .grp { display:flex; gap:4px; align-items:center; }
+#trackbar .daywrap { position:relative; }
+#trackbar .daybtn { min-width:92px; }
+#trackbar .seg { border:1px solid var(--line); flex:none; }
+#trackbar .seg button { background:transparent; border:0; border-right:1px solid var(--line); border-radius:0; padding:4px 10px; }
+#trackbar .seg button:last-child { border-right:0; }
+#trackbar .seg button.on { background:var(--hi); }
+#trackbar .info { display:flex; gap:4px 16px; flex-wrap:wrap; color:var(--muted); font-size:13px; min-width:0; }
+#trackbar .info b { color:var(--text); font-weight:500; }
+#trackbar .runs { display:flex; gap:6px; overflow-x:auto; margin-top:7px; padding-bottom:2px; scrollbar-width:thin; scrollbar-color:#4a5c64 transparent; }
+#trackbar .runs[hidden] { display:none; }
+#trackbar .runs button { flex:none; border-radius:999px; font-size:12.5px; padding:3px 10px; }
+#trackbar .runs button.on { box-shadow:0 0 0 1.5px var(--accent); border-color:var(--accent); }
+#trackbar .runs small { color:var(--muted); margin-left:3px; }
+.trackbar-open .maplibregl-ctrl-bottom-left, .trackbar-open .maplibregl-ctrl-bottom-right { bottom:var(--dock-h, 120px); }
+.trackbar-open #side { bottom:calc(var(--dock-h, 120px) + 10px); }
+
+/* legend of the speed colours (track.js speedLegend) */
+.rm-speed { margin-top:10px; color:var(--muted); font-size:11px; }
+.rm-speed .bar { height:6px; border-radius:3px; }
+.rm-speed .ticks { display:flex; justify-content:space-between; font-size:10px; margin-top:3px; }
+.rm-speed .keys { display:flex; gap:14px; margin-top:4px; }
+.rm-speed i { display:inline-block; margin-right:5px; }
+.rm-speed .stop { width:11px; height:11px; border-radius:50%; vertical-align:-1px; background:radial-gradient(circle, #2e0a4d 0, #7a28b8 45%, #b23cff 100%); }
+.rm-speed .gap { width:16px; border-top:2px dashed #dfe7ea; vertical-align:3px; }
+
+@media (max-width:760px) {
+  #trackbar { padding:7px 8px calc(7px + env(safe-area-inset-bottom)); }
+  #trackbar .row { gap:7px; }
+  #trackbar .row + .row { flex-wrap:wrap; }
+  #trackbar .fit, #trackbar .info .sum, #trackbar .runs { display:none; }
+  #trackbar .time { font-size:16px; min-width:52px; }
+  #trackbar .speed { min-width:46px; padding:4px 6px; }
+  #trackbar .daybtn { min-width:78px; }
+  #trackbar .seg { order:5; flex:1 1 100%; }
+  #trackbar .seg button { flex:1; padding:5px 4px; font-size:12px; }
+  #trackbar .info { margin-left:auto; }
 }

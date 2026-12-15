@@ -4,6 +4,7 @@ Run:
   python server/server.py                 # real upstream (the Pi service; never a second one locally)
   python server/server.py --demo          # replays tests/samples/*.json.gz in a loop with shifted times, no upstream
   python server/server.py --replay DIR    # stores the files of DIR (*.json / *.json.gz) once into data/replay.sqlite
+  python server/server.py --db FILE       # serves a copy of the Pi's emig.sqlite as it is, no upstream
 Then open http://localhost:8772 (or `npm run dev` in web/ for hot reload).
 
 The frontend also runs on GitHub Pages (ompyl.github.io/holateher) and calls this server through the Tailscale
@@ -173,6 +174,7 @@ def main():
     ap.add_argument("--port", type=int, default=CFG["port"])
     ap.add_argument("--demo", action="store_true", help="replay tests/samples in a loop, no upstream")
     ap.add_argument("--replay", help="folder (or file) of saved emig answers, stored once, no upstream")
+    ap.add_argument("--db", help="serve this database copy as it is, no upstream")
     ap.add_argument("--no-web", action="store_true", help="poll and store only (no HTTP server)")
     args = ap.parse_args()
 
@@ -196,6 +198,9 @@ def main():
             store.add(ts, vehicles)
         log(f"replayed {len(files)} files")
         poller = DemoPoller(files)   # status only, no ticking
+    elif args.db:
+        store = Store(args.db)
+        poller = DemoPoller([])      # status only, no ticking
     else:
         store = Store(os.path.join(DATA, "emig.sqlite"))
         raw_log = RawLog(DATA, keep_days=2)

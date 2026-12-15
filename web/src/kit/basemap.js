@@ -1,10 +1,12 @@
-// MapLibre map = dark vector base map (OpenFreeMap) + OpenRailwayMap railway layers in one WebGL renderer.
+// MapLibre map = base map + OpenRailwayMap railway layers in one WebGL renderer.
+// Base maps: "osm" = the normal OpenStreetMap map, greyed out and darkened (default of new projects, Emil's choice),
+// "dark" = dark vector map of OpenFreeMap (default of createMap, older projects).
 //
 // OpenRailwayMap: openrailwaymap.app allows public apps to use its vector tiles and style without registration,
 // with clear attribution (usage policy: github.com/hiddewie/OpenRailwayMap-vector/blob/master/USAGE.md).
 // Its style.json has no CORS header, so the app server proxies it as ./ormstyle.json (server/railkit/ormstyle.py).
 import * as maplibregl from "maplibre-gl";
-import { onEsc } from "./util.js";
+import { onEsc, isPhone } from "./util.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 runs its tile parsing in a module worker that Vite does not pick up on its own:
 // bundle it as a worker (with its shared chunk) and tell MapLibre where it is.
@@ -13,11 +15,22 @@ maplibregl.setWorkerUrl(workerUrl);
 
 const ORM = "https://openrailwaymap.app";
 const BASE_STYLE = "https://tiles.openfreemap.org/styles/dark";
+/** OSM raster tiles at half saturation and half opacity over the page colour. Glyphs: the fonts swapFonts() uses. */
+export const OSM_STYLE = {
+  version: 8, name: "osm", glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 19 } },
+  layers: [
+    { id: "base-bg", type: "background", paint: { "background-color": "#1b262b" } },
+    { id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.5, "raster-opacity": 0.5 } },
+  ],
+};
 // ORM parts we never want on top of another base map
 const DROP_SOURCES = new Set(["dem", "openhistoricalmap", "route", "route_stops", "search"]);
 export const ORM_PREFIX = "orm-";
 export const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ' +
   '<a href="https://openfreemap.org">OpenFreeMap</a> · Tracks: <a href="https://openrailwaymap.app">OpenRailwayMap</a>';
+const ATTRIBUTION_OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ' +
+  'Tracks: <a href="https://openrailwaymap.app">OpenRailwayMap</a>';
 
 /** ORM font stacks ("Noto-Sans-Bold" via MapLibre font-faces) -> glyph fonts that OpenFreeMap serves. */
 function swapFonts(v) {
@@ -78,25 +91,32 @@ export function mergeStyles(base, orm, { railOpacity = 0.9, railDetailZoom = 9 }
  * tile of the base map AND the railway layers has arrived, which delays the trains by seconds on a slow line).
  * App layers added afterwards sit on top of the railway lines.
  * Falls back to the base map alone if the ORM style is not available.
- * @param {{container: string|HTMLElement, center: [number, number], zoom: number, ormStyleUrl?: string,
- *          baseStyleUrl?: string, railOpacity?: number, railDetailZoom?: number, attribution?: string}} o
+ * @param {{container: string|HTMLElement, center: [number, number], zoom: number, ormStyleUrl?: string, base?: "osm"|"dark",
+ *          baseStyleUrl?: string, railOpacity?: number, railDetailZoom?: number, attribution?: string,
+ *          viewStore?: {get: Function, set: Function}}} o
+ *   base: see the top of this file; railOpacity: 0.15 (several lines lie on top of each other) keeps trains and tracks readable on "osm";
+ *   viewStore: storage() of the app, the last map view is kept there and used instead of center / zoom
  * @returns {Promise<maplibregl.Map>}
  */
 export async function createMap(o) {
   const [base, orm] = await Promise.all([
-    fetch(o.baseStyleUrl || BASE_STYLE).then(r => r.json()),
+    o.base === "osm" && !o.baseStyleUrl ? OSM_STYLE : fetch(o.baseStyleUrl || BASE_STYLE).then(r => r.json()),
     fetch(o.ormStyleUrl || "ormstyle.json").then(r => r.ok ? r.json() : null).catch(() => null),
   ]);
   if (!orm) console.warn("OpenRailwayMap style not available, base map only");
   const style = orm ? mergeStyles(base, orm, { railOpacity: o.railOpacity, railDetailZoom: o.railDetailZoom }) : base;
+  const view = o.viewStore?.get("view", null);
   const map = new maplibregl.Map({
-    container: o.container, style, center: o.center, zoom: o.zoom,
+    container: o.container, style, center: view?.center || o.center, zoom: view?.zoom ?? o.zoom,
     attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0,
   });
   map.touchZoomRotate.disableRotation();
   map.keyboard.disable();  // arrow keys belong to the time bar
-  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [o.attribution, ATTRIBUTION].filter(Boolean).join(" · ") }));
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [o.attribution, o.base === "osm" ? ATTRIBUTION_OSM : ATTRIBUTION].filter(Boolean).join(" · ") }));
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  // phones: the attribution starts as the (i) button, open it would cover a good part of the map
+  if (isPhone()) map.once("load", () => map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+  if (o.viewStore) map.on("moveend", () => o.viewStore.set("view", { center: map.getCenter().toArray(), zoom: map.getZoom() }));
   await new Promise(res => map.once("style.load", res));
   return map;
 }
@@ -114,7 +134,7 @@ export function fitVisible(map, coords, o = {}) {
   if (coords.length === 1) { map.easeTo({ center: coords[0], zoom: Math.max(map.getZoom(), Math.min(11, maxZoom)) }); return; }
   const W = innerWidth, H = innerHeight, gap = o.gap ?? 24;
   const pad = { top: gap, bottom: gap, left: gap, right: gap };
-  for (const sel of o.panels || ["header", "side", "detail", "timebar", "railCtl"]) {
+  for (const sel of o.panels || ["header", "side", "detail", "timebar", "trackbar", "railCtl"]) {
     const el = document.getElementById(sel) || document.querySelector(sel);
     if (!el || !el.offsetParent) continue;  // hidden
     const r = el.getBoundingClientRect();

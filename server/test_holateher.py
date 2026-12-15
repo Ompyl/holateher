@@ -63,10 +63,32 @@ class StoreTest(unittest.TestCase):
         self.assertAlmostEqual(past["222222222222"]["lat"], 47.509)
         self.assertEqual(past["222222222222"]["kind"], "freight")
         h = self.s.history("222222222222", 0, 200)
-        self.assertEqual([p[0] for p in h["points"]], [100, 128, 156])
+        self.assertEqual([p[0] for p in h["points"]][0::len(h["points"]) - 1], [100, 156])
         self.assertIsNone(h["points"][-1][1])
         self.assertEqual(self.s.locos()[0]["id"], "222222222222")
         self.assertEqual(self.s.locos()[0]["freightRuns"], 1)
+
+    def test_history_fills_in_the_stand_still(self):
+        u, run = "222222222222", dict(num="42085", typ="T", tid="x 42085")
+        self.add(100, veh(u, 47.0, 19.0, True, **run))
+        self.add(128, veh(u, 47.01, 19.0, False, **run))
+        for ts in range(156, 1000, 28):
+            self.add(ts, veh(u, 47.01, 19.0, False, **run))
+        self.add(1024, veh(u, 47.012, 19.0, True, **run))
+        self.add(1052, veh(u, 47.014, 19.0, True))             # run ended
+        self.add(1080, veh(u, 47.014, 19.0, True))
+        h = self.s.history(u, 0, 2000)["points"]
+        self.assertEqual([p[0] for p in h], [100, 128, 996, 1024, 1052, 1080])   # 996 = still standing, 1080 = last snapshot
+        self.assertEqual(h[2][1], 47.01)
+        self.assertEqual([p[0] for p in self.s.history(u, 500, 900)["points"]], [520, 884])   # standing all the time
+
+    def test_history_without_signal_is_no_stand_still(self):
+        u = "222222222222"
+        self.add(100, veh(u, 47.0, 19.0, True))
+        for ts in range(128, 1000, 28):
+            self.add(ts, veh(u, 47.0, 19.0, True))
+        self.add(1000, veh(u, 47.1, 19.0, True))               # 11 km in one step: it was under way all the time
+        self.assertEqual([p[0] for p in self.s.history(u, 0, 1000)["points"]], [100, 1000])
 
     def test_restart_keeps_state(self):
         self.add(100, veh("111111111111", 47.0, 19.0))

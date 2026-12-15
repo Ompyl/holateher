@@ -1,14 +1,31 @@
 /* holateher: own parts on top of kit.css */
-.sub { margin-top:10px; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.seg.ranges { border:1px solid var(--line); }
-.seg.ranges button { padding:3px 8px; font-size:12px; }
-.legend { display:flex; gap:9px; flex-wrap:wrap; font-size:11px; color:var(--muted); margin-top:5px; }
-.legend i { display:inline-block; width:14px; height:4px; border-radius:2px; margin-right:4px; vertical-align:2px; }
 .nowrap { white-space:nowrap; }
 #detail a, #locos a { color:var(--accent); }
 
-#locoBtn { background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:3px 10px; cursor:pointer; white-space:nowrap; }
+/* header: brand, number of freight trains, clock in the middle, switches and buttons on the right */
+header { flex-wrap:nowrap; height:calc(48px + env(safe-area-inset-top)); }
+header .brand { font-size:24px; font-weight:800; white-space:nowrap; }
+#status { font-size:14px; white-space:nowrap; } #status b { color:var(--text); }
+#clock { margin:0 auto; font-size:21px; font-weight:600; letter-spacing:.5px;
+         font-variant-numeric:tabular-nums; cursor:default; user-select:none; -webkit-user-select:none; }
+#tools { display:flex; align-items:center; gap:8px; }
+#tools button, #toolsBtn { margin:0; background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+#tools button:hover { border-color:var(--muted); }
 #locoBtn.on { box-shadow:inset 0 -2px 0 var(--accent); }
+#toolsBtn { display:none; }
+#moreChips { margin-top:7px; }
+
+/* list on the left, the opened vehicle on the right */
+#side { left:10px; right:auto; top:calc(58px + env(safe-area-inset-top)); }
+#detail { left:auto; right:10px; top:calc(58px + env(safe-area-inset-top)); bottom:auto; width:320px; padding:12px 14px;
+          max-height:calc(100% - 78px - var(--dock-h, 74px)); }
+#detail .head { display:flex; align-items:center; gap:10px; }
+#detail .head img { width:58px; height:58px; object-fit:contain; flex:none; margin-left:-4px; }
+#detail .route { color:var(--muted); }
+@media (min-width:761px) { .side-collapsed .maplibregl-ctrl-bottom-right { right:0 !important; } }
+@media (min-width:761px) and (max-width:1200px) { #googleBtn, #ormBtn { display:none; } }
+@media (max-width:900px) { #clock { display:none; } }
+
 #locos { position:absolute; z-index:14; top:52px; left:10px; right:10px; bottom:74px; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
 #locos[hidden] { display:none; }
 #locos .bar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
@@ -27,6 +44,23 @@
   #locoTable td:nth-child(3), #locoTable th:nth-child(3) { display:none; }
 }
 @media (max-width:760px) {
-  #locoBtn { margin-left:auto; }
-  #locoBtn ~ #menuBtn, header #menuBtn { margin-left:0; }
+  header { z-index:15; gap:8px; }
+  header .brand { font-size:20px; white-space:nowrap; }
+  #status { order:0; width:auto; font-size:13px; overflow:hidden; text-overflow:ellipsis; }
+  #detail .close { position:relative; z-index:1; }
+  #clock { display:block; margin:0 0 0 auto; font-size:14px; font-weight:500; letter-spacing:0; color:var(--muted); }
+  #toolsBtn { display:block; font-size:18px; line-height:20px; padding:5px 11px; }
+  #tools { display:none; position:absolute; top:calc(100% + 6px); right:8px; width:240px; margin:0; padding:10px; flex-direction:column; align-items:stretch;
+           background:#1b262b; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  .tools-open #tools { display:flex; }
+  #tools button, #googleBtn, #ormBtn { display:block; padding:9px 12px; text-align:left; }
+  #tools .chips { flex-direction:column; } #tools .chip { padding:8px 12px; border-radius:8px; }
+  #side { left:8px; right:8px; width:auto; top:calc(56px + env(safe-area-inset-top)); }
+  /* opened vehicle: two lines at the top, the map stays visible */
+  #detail { left:8px; right:8px; top:calc(56px + env(safe-area-inset-top)); width:auto; padding:7px 10px; border-radius:10px; }
+  #detail .head img { width:40px; height:40px; }
+  #detail .head > div { min-width:0; }
+  #detail .title { font-size:15px; }
+  #detail .route { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #detail .kv, #detail .rm-speed { display:none; }
 }

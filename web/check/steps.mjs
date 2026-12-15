@@ -3,130 +3,146 @@
 
 /** @param {import("playwright").Page} page */
 export default async function (page, { shot, fail, idle }) {
-  // a vehicle from the list opens the detail panel with its track and the trains it ran
-  const row = page.locator("#list .row").first();
-  if (!(await row.count())) return fail("list is empty");
-  await row.click();
-  await page.waitForTimeout(1200);
-  if (!(await page.locator("#detail").isVisible())) fail("detail panel did not open after a list click");
-  const dt = await page.locator("#detail").innerText();
-  if (!dt.includes("Track")) fail("no track section in the detail");
-  if (!/Freight|Train/.test(dt)) fail("detail does not show the train");
-  if (!(await page.locator("#detail table tr.jump").count())) fail("no train rows in the detail");
-  if (!/[#&]loco=/.test(page.url())) fail("no loco= in the URL");
-  const trackN = await page.evaluate(() => /** @type {any} */ (window).__map.querySourceFeatures("track").length);
-  if (!trackN) fail("no track drawn for the selected vehicle");
-  await page.locator('#detail [data-range="3"]').click();
-  await page.waitForTimeout(700);
-  if (!(await page.locator('#detail [data-range="3"].on').count())) fail("range button did not switch");
-  await shot("03-detail");
+  const wait = ms => page.waitForTimeout(ms);
+  const seen = sel => page.locator(sel).isVisible();
+  const layer = id => page.evaluate(i => /** @type {any} */ (window).__map.getLayoutProperty(i, "visibility") || "visible", id);
+  const features = src => page.evaluate(s => /** @type {any} */ (window).__map.querySourceFeatures(s).length, src);
+  const open = async () => { await page.locator("#list .row").first().click(); await wait(1500); };
 
-  // the browser back button closes the detail (phones: Android back) and keeps the page
-  await page.goBack();
-  await page.waitForTimeout(400);
-  if (await page.locator("#detail").isVisible()) fail("back button did not close the detail panel");
+  // start: pictures on the map, list closed, railway lines without a switcher
+  if (await seen("#side")) fail("the list should start closed");
+  if (!(await features("vehicles"))) fail("no vehicles on the map");
+  const pics = await page.evaluate(() => /** @type {any} */ (window).__map.listImages().filter(i => i.startsWith("icons/")).length);
+  if (!pics) fail("no loco pictures loaded");
+  if (!/\d+ freight train/.test(await page.locator("#status").innerText())) fail("number of freight trains missing");
+  if (!/^\d\d:\d\d:\d\d$/.test(await page.locator("#clock").innerText())) fail("clock missing");
+
+  // a click on a picture opens the vehicle (not only the list)
+  const at = await page.evaluate(() => {
+    const w = /** @type {any} */ (window), v = w.__S.vehicles.find(x => x.kind === "freight");
+    w.__map.jumpTo({ center: [v.lon, v.lat], zoom: 12 });
+    const p = w.__map.project([v.lon, v.lat]); return { x: p.x, y: p.y };
+  });
+  await idle();
+  await page.mouse.click(at.x, at.y);
+  await wait(1500);
+  if (!(await seen("#detail"))) fail("a click on a train did not open it");
+  await page.keyboard.press("Escape"); await wait(400);
+
+  // list -> vehicle: panel, own time bar with 24 h, track on the map
+  await page.locator("#menuBtn").click();
+  if (!(await page.locator("#list .row").count())) return fail("list is empty");
+  await open();
+  if (!(await seen("#detail"))) fail("panel did not open after a list click");
+  if (!(await seen("#trackbar")) || await seen("#timebar")) fail("the vehicle's time bar did not replace the global one");
+  if (!(await page.locator('#trackbar .seg [data-n="1"].on').count())) fail("does not start with 24 h");
+  if (!(await page.locator("#trackbar .live.on").count())) fail("vehicle not live at first");
+  if (!/[#&]loco=\d{12}/.test(page.url())) fail("no loco= in the URL");
+  await shot("03-loco");
+
+  // the slider goes into the past: marker instead of the live vehicles, speed shown; L = live again
+  const trackLen = await page.evaluate(() => /** @type {any} */ (window).__bar.points.length);
+  if (trackLen < 2) fail(`track has only ${trackLen} points`);
+  await page.keyboard.press("ArrowLeft"); await wait(300);
+  if (await page.locator("#trackbar .live.on").count()) fail("still live after a step back");
+  if (await layer("vehicles") !== "none") fail("other vehicles still shown in the past");
+  if (!/km\/h|standing/.test(await page.locator("#trackbar .info").innerText())) fail("no speed at the slider");
+  await shot("04-past");
+  await page.keyboard.press("l"); await wait(300);
+  if (!(await page.locator("#trackbar .live.on").count())) fail("L did not go back to live");
+  if (await layer("vehicles") !== "visible") fail("vehicles still hidden in live mode");
+
+  // playback from the end starts at the beginning and moves; speed button steps
+  await page.keyboard.press("Space"); await wait(900);
+  const cur = await page.evaluate(() => /** @type {any} */ ({ c: window["__bar"].cur, p: window["__bar"].playing }));
+  if (!cur.p && trackLen > 20) fail("Space did not start the playback");
+  if (cur.p && !(cur.c > 0 && cur.c < trackLen - 1)) fail(`playback does not move (${cur.c})`);
+  await page.keyboard.press("Space"); await wait(200);
+  const sp = await page.locator("#trackbar .speed").innerText();
+  await page.keyboard.press("e");
+  if (await page.locator("#trackbar .speed").innerText() === sp) fail("E did not change the speed");
+
+  // ranges and "this train"
+  for (const n of ["3", "0", "1"]) {
+    await page.locator(`#trackbar .seg [data-n="${n}"]`).click(); await wait(900);
+    if (!(await page.locator(`#trackbar .seg [data-n="${n}"].on`).count())) fail(`range ${n} did not switch`);
+  }
+  if (/[#&]days=/.test(page.url())) fail("days= in the URL for the default range");
+
+  // calendar: Esc closes it first, then the vehicle; the back button closes the vehicle too
+  await page.locator("#trackbar .daybtn").click();
+  if (!(await page.locator("#trackbar .cal.open .calgrid button").count())) fail("calendar did not open");
+  await page.keyboard.press("Escape");
+  if (await page.locator("#trackbar .cal.open").count()) fail("Esc did not close the calendar");
+  if (!(await seen("#detail"))) fail("Esc closed the vehicle together with the calendar");
+  await page.goBack(); await wait(500);
+  if (await seen("#detail") || await seen("#trackbar") || !(await seen("#timebar"))) fail("back button did not close the vehicle");
   if (/[#&]loco=/.test(page.url())) fail("loco= still in the URL after closing");
-  await row.click();
-  await page.waitForTimeout(800);
+  if (await page.evaluate(() => /** @type {any} */ (window).__map.getSource("track").serialize().data?.features?.length)) fail("track left on the map after closing");
 
-  // time bar: one snapshot back leaves live mode and puts t= into the URL
-  await page.locator("#timebar .stepPrev").click();
-  await page.waitForTimeout(600);
-  if (await page.locator("#timebar .live.on").count()) fail("still live after stepping back");
+  // global time bar: the past of all vehicles; a vehicle opened there starts at that moment
+  await page.locator("#timebar .stepPrev").click(); await wait(300);
+  await page.locator("#timebar .stepPrev").click(); await wait(800);
   if (!/[#&]t=\d+/.test(page.url())) fail("no t= in the URL after stepping back");
   if (!(await page.locator("#status.hist").count())) fail("status does not show history mode");
+  await open();
+  if (await page.locator("#trackbar .live.on").count()) fail("a vehicle opened in the past is live");
+  await page.keyboard.press("l"); await wait(1200);
+  if (/[#&]t=/.test(page.url())) fail("t= still in the URL after going live from a vehicle");
+  await page.keyboard.press("Escape"); await wait(400);
+  if (await seen("#detail")) fail("Esc did not close the vehicle");
+  if (!(await page.locator("#timebar .live.on").count())) fail("not live after closing");
 
-  // calendar opens; Esc closes the calendar first and leaves the detail open
-  await page.locator("#timebar .daybtn").click();
-  if (!(await page.locator("#timebar .cal.open .calgrid button").count())) fail("calendar did not open");
-  await shot("04-calendar");
-  await page.keyboard.press("Escape");
-  if (await page.locator("#timebar .cal.open").count()) fail("Esc did not close the calendar");
-  if (!(await page.locator("#detail").isVisible())) fail("Esc closed the detail together with the calendar");
+  // more vehicles: passenger trains in the header, others in the list
+  const n0 = await page.locator("#list .row").count();
+  await page.locator('#chips .chip[data-key="passenger"]').click();
+  await page.locator('#moreChips .chip[data-key="other"]').click(); await wait(600);
+  if (!(await page.locator("#list .row").count() > n0)) fail("switches did not add vehicles");
+  await shot("05-all-vehicles");
+  await page.locator('#chips .chip[data-key="passenger"]').click();
+  await page.locator('#moreChips .chip[data-key="other"]').click();
+  await page.locator("#menuBtn").click();
 
-  // next Esc closes the detail; L returns to live mode
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(300);
-  if (await page.locator("#detail").isVisible()) fail("Esc did not close the detail panel");
-  await page.keyboard.press("l");
-  await page.waitForTimeout(600);
-  if (!(await page.locator("#timebar .live.on").count())) fail("L did not return to live mode");
-  if (/[#&]t=/.test(page.url())) fail("t= still in the URL in live mode");
-
-  // railway layer switcher: dropdown with pictograms; Electrification keeps the other modes' layers hidden
-  await page.locator("#railCtl .railbtn").click();
-  if (!(await page.locator("#railCtl .railmenu:not([hidden]) button").count())) fail("rails menu did not open");
-  await shot("05-rails-menu");
-  await page.locator('#railCtl .railmenu button[data-mode="off"]').click();
-  await page.locator("#railCtl .railbtn").click();
-  await page.locator('#railCtl .railmenu button[data-mode="voltage_frequency"]').click();
-  const vis = await page.evaluate(() => {
-    const m = /** @type {any} */ (window).__map;
-    const ids = m.getStyle().layers.map(l => l.id).filter(id => id.startsWith("orm-"));
-    // layers whose visibility is still a global-state expression (not forced to "visible" / "none")
-    return { total: ids.length, forced: ids.filter(id => typeof m.getLayoutProperty(id, "visibility") === "string" && m.getLayoutProperty(id, "visibility") === "visible").length };
-  });
-  if (vis.total && vis.forced > vis.total * 0.8) fail(`railway switcher forced ${vis.forced}/${vis.total} ORM layers visible (must restore their own visibility)`);
-  await page.locator("#railCtl .railbtn").click();
-  await page.locator('#railCtl .railmenu button[data-mode="usage"]').click();
-
-  // loco table: opens, filters, sorts, a row click selects the loco; Esc closes it
-  await page.locator("#locoBtn").click();
-  await page.waitForTimeout(600);
+  // loco table: opens, sorts, Esc closes it, a row click opens the loco
+  await page.locator("#locoBtn").click(); await wait(600);
   if (!(await page.locator("#locos:not([hidden]) #locoTable tr[data-id]").count())) fail("loco table empty");
   await page.locator('#locoTable th[data-sort="evn"]').click();
-  await shot("05b-locos");
+  await shot("06-locos");
   await page.keyboard.press("Escape");
   if (await page.locator("#locos:not([hidden])").count()) fail("Esc did not close the loco table");
   await page.locator("#locoBtn").click();
-  await page.locator("#locoTable tr[data-id]").first().click();
-  await page.waitForTimeout(900);
+  await page.locator("#locoTable tr[data-id]").first().click(); await wait(900);
   if (await page.locator("#locos:not([hidden])").count()) fail("loco table stayed open after a row click");
-  if (!(await page.locator("#detail").isVisible())) fail("row click in the loco table did not open the detail");
-  await page.keyboard.press("Escape");
-
-  // fan-out: parked vehicles at the same depot get spokes (other vehicles switched on for this)
-  await page.locator('#chips .chip[data-key="other"]').click();
-  await page.waitForTimeout(500);
-  const spokes = await page.evaluate(() => /** @type {any} */ (window).__map.querySourceFeatures("trains-spread").length);
-  if (!spokes) fail("no fan-out spokes for vehicles at the same spot");
-  await page.locator('#chips .chip[data-key="other"]').click();
+  if (!(await seen("#detail"))) fail("row click in the loco table did not open the loco");
+  await page.keyboard.press("Escape"); await wait(300);
 
   // idle: the status says paused, the next mouse move resumes
   await page.evaluate(() => { const tb = /** @type {any} */ (window).__tb; tb.lastActivity = Date.now() - tb.o.idleMs - 1000; tb.setPaused(true); });
   if (!/Paused/.test(await page.locator("#status").innerText())) fail("no paused status when idle");
-  await page.mouse.move(600, 400); await page.mouse.move(620, 420);
-  await page.waitForTimeout(400);
+  await page.mouse.move(600, 400); await page.mouse.move(620, 420); await wait(400);
   if (/Paused/.test(await page.locator("#status").innerText())) fail("still paused after a mouse move");
 
-  // a day without snapshots: "no data", no crash; then back to live
-  await page.evaluate(() => /** @type {any} */ (window).__tb.changeDay("2020-01-01"));
-  await page.waitForTimeout(600);
-  if (!/no data/.test(await page.locator("#timebar .when").innerText())) fail('empty day not shown as "no data"');
-  await page.keyboard.press("l");
-  await page.waitForTimeout(600);
-
   // F3 debug view
-  await page.keyboard.press("F3");
-  await page.waitForTimeout(400);
+  await page.keyboard.press("F3"); await wait(400);
   if (!(await page.locator(".rm-debug").count())) fail("F3 did not open the debug view");
-  await shot("06-debug");
   await page.keyboard.press("F3");
 
-  // phone layout: menu, list, detail as bottom sheet, nothing wider than the screen
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(500);
+  // phone layout: menu, list, loco at the top, nothing wider than the screen
+  await page.setViewportSize({ width: 390, height: 844 }); await wait(500);
   await idle();
   await shot("07-phone");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-  if (overflow) fail("phone layout wider than the screen");
+  const wide = async what => { if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.body.scrollWidth > innerWidth)) fail(`${what} wider than the phone screen`); };
+  await wide("page");
+  await page.locator("#toolsBtn").click();
+  if (!(await seen("#tools"))) fail("menu did not open on the phone");
+  await shot("08-phone-menu");
   await page.locator("#menuBtn").click();
-  if (!(await page.locator("#side.open").count())) fail("List button did not open the side list on the phone");
-  await shot("08-phone-list");
-  await page.locator("#list .row").first().click();
-  await page.waitForTimeout(900);
-  if (await page.locator("#side.open").count()) fail("side list stayed open after picking a train on the phone");
-  if (!(await page.locator("#detail").isVisible())) fail("detail did not open on the phone");
-  await shot("09-phone-detail");
+  if (!(await page.locator("#side.open").count()) || await seen("#tools")) fail("List did not open from the phone menu");
+  await shot("09-phone-list");
+  await open();
+  if (await page.locator("#side.open").count()) fail("list stayed open after picking a train on the phone");
+  if (!(await seen("#detail")) || !(await seen("#trackbar"))) fail("vehicle did not open on the phone");
+  await wide("vehicle view");
+  await shot("10-phone-loco");
   await page.setViewportSize({ width: 1400, height: 900 });
 }

@@ -14,6 +14,7 @@ lookup each, ~1000 lookups). No index on ts: it would double the file.
 
 Store has the interface the server needs: add, snapshot_at, snapshots, first_ts, items_at, history, locos.
 """
+import bisect
 import math
 import os
 import sqlite3
@@ -47,6 +48,15 @@ def dist_m(a, b):
     dy = (a[0] - b[0]) * 1.1132
     dx = (a[1] - b[1]) * 1.1132 * math.cos(math.radians(a[0] / E5))
     return math.hypot(dx, dy)
+
+
+def held(r, until, nxt):
+    """Did the vehicle really stay at row r until the snapshot `until`, the last one before row nxt? False when it
+    would then have jumped to nxt too fast: no new position came in for a while (GPS / radio), it was under way."""
+    if nxt is None or nxt[1] is None:
+        return True
+    kmh = dist_m(r[1:3], nxt[1:3]) / max(1, nxt[0] - until) * 3.6
+    return kmh <= (60 if r[4] and until - r[0] > 180 else 25 if r[4] else 160)
 
 
 class Store:
@@ -207,21 +217,35 @@ class Store:
 
     def history(self, uic, start, stop):
         """Positions of one vehicle in [start, stop]: rows [ts, lat, lon, bearing, moving, run, delay]
-        (lat None = left the feed) plus the runs they belong to and the state just before start."""
+        (lat None = left the feed) plus the runs they belong to.
+
+        Only changes are stored, so the moments in between are filled in here: the state at start, the last snapshot
+        before the state changed (end of a stand-still, end of a run) and the last snapshot in the range."""
         vid = self.vid.get(uic)
         if vid is None:
             return None
+        cols = "ts, lat, lon, heading, moving, run, delay"
         with self.lock:
-            before = self.db.execute("SELECT ts, lat, lon, heading, moving, run, delay FROM obs WHERE vehicle = ? "
-                                     "AND ts < ? ORDER BY ts DESC LIMIT 1", (vid, start)).fetchone()
-            rows = self.db.execute("SELECT ts, lat, lon, heading, moving, run, delay FROM obs WHERE vehicle = ? "
-                                   "AND ts BETWEEN ? AND ? ORDER BY ts", (vid, start, stop)).fetchall()
-            if before:
-                rows = [before] + rows
-            runs = self._runs({r[5] for r in rows})
-        pts = [[r[0], None if r[1] is None else r[1] / E5, None if r[2] is None else r[2] / E5, r[3], r[4], r[5], r[6]]
-               for r in rows]
-        return {"points": pts, "runs": {rid: runs[rid] for rid in {r[5] for r in rows} if rid in runs}}
+            before = self.db.execute(f"SELECT {cols} FROM obs WHERE vehicle = ? AND ts < ? ORDER BY ts DESC LIMIT 1",
+                                     (vid, start)).fetchone()
+            rows = self.db.execute(f"SELECT {cols} FROM obs WHERE vehicle = ? AND ts BETWEEN ? AND ? ORDER BY ts",
+                                   (vid, start, stop)).fetchall()
+            snaps = [r[0] for r in self.db.execute("SELECT ts FROM snapshots WHERE ts BETWEEN ? AND ? ORDER BY ts", (start, stop))]
+            runs = self._runs({r[5] for r in rows + ([before] if before else [])})
+            runs = {rid: runs[rid] for rid in {r[5] for r in rows + ([before] if before else [])} if rid in runs}
+        if before and before[1] is not None and snaps and (not rows or rows[0][0] > snaps[0]):
+            rows = [(snaps[0],) + before[1:]] + rows
+        out = []
+        for k, r in enumerate(rows):
+            out.append(r)
+            if r[1] is None:
+                continue
+            nxt = rows[k + 1] if k + 1 < len(rows) else None
+            i = bisect.bisect_left(snaps, nxt[0]) - 1 if nxt else len(snaps) - 1
+            if i >= 0 and snaps[i] > r[0] and held(r, snaps[i], nxt):
+                out.append((snaps[i],) + r[1:])
+        pts = [[r[0], None if r[1] is None else r[1] / E5, None if r[2] is None else r[2] / E5] + list(r[3:]) for r in out]
+        return {"points": pts, "runs": runs}
 
     def vehicle(self, uic):
         r = self.q("SELECT uic, first_seen, last_seen, freight_ts, freight_number, freight_origin, freight_dest, "

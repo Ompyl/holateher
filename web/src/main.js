@@ -5,12 +5,15 @@ import "maplibre-gl/dist/maplibre-gl.css";  // first: kit.css overrides parts of
 import "./kit/kit.css";
 import "./app.css";
 import { $, esc, storage, getJSON, timeIn, delayCls, fmtDelay, onEsc } from "./kit/util.js";
-import { createMap, railSwitcher, fitVisible } from "./kit/basemap.js";
+import { createMap, fitVisible } from "./kit/basemap.js";
 import { Timebar } from "./kit/timebar.js";
 import { Detail, sideList, setStatus, setBrand, bindMenu, renderChips } from "./kit/panels.js";
-import { trainLayer, lineLayer, tipLines } from "./kit/trains.js";
+import { tipLines } from "./kit/trains.js";
+import { iconLayer } from "./kit/icons.js";
+import { trackLayer, speedLegend } from "./kit/track.js";
+import { Trackbar } from "./kit/trackbar.js";
 import { initDebug } from "./kit/debug.js";
-import { fmtEvn, shortNo, kindOf, countryOf, isLoco, photosUrl, googleUrl, ormUrl, parseCsv, toCsv } from "./evn.js";
+import { fmtEvn, shortNo, kindOf, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
 
 const cfg = __APP__;
 const T = timeIn(cfg.timezone);
@@ -18,16 +21,20 @@ const st = storage(cfg.name);
 // GitHub Pages has no server of its own: the API comes from the Pi through the Funnel (CORS allowed there)
 const API = location.hostname.endsWith("github.io") ? "https://spi.tail1bef37.ts.net/holateher/" : "";
 const api = (/** @type {string} */ p) => getJSON(API + p);
-const DATA_OLD_AFTER = 5 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
-const RANGES = [1, 3, 7, 14];    // days of track shown for the selected vehicle
-const GAP_S = 20 * 60;           // no row for this long inside a track = gap (vehicle left the feed)
+const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
-const COLORS = { freight: "#ff8c1a", flok: "#e0b84a", passenger: "#4fc3f7", other: "#8a979d" };
-const GROUPS = [
-  { key: "freight", label: "Freight", title: "Trains of type T (freight)", def: true },
-  { key: "flok", label: "Freight locos", title: "Locos that ran a freight train since the recording started, or are in the own loco list, now without a freight train", def: true },
-  { key: "passenger", label: "Passenger", title: "Passenger trains (type S)", def: false },
-  { key: "other", label: "Other vehicles", title: "Every other vehicle with GPS (no train, never seen on a freight train)", def: false },
+const COLORS = { freight: "#ff8c1a", idle: "#e0b84a", passenger: "#4fc3f7", other: "#8a979d" };
+// how a group looks on the map; freight trains are always shown, the others have a switch
+const LOOK = {
+  freight: { scale: 1, opacity: 1, rank: 3, ring: COLORS.freight },
+  passenger: { scale: 0.75, opacity: 0.9, rank: 2, labelMinZoom: 9 },
+  idle: { scale: 0.8, opacity: 0.5, rank: 1, labelMinZoom: 9 },
+  other: { scale: 0.6, opacity: 0.5, rank: 0, labelMinZoom: 9 },
+};
+const SWITCHES = [
+  { key: "idle", label: "Idle freight locos", title: "Known freight locos that have no train at the moment", def: true },
+  { key: "passenger", label: "Passenger trains", title: "Passenger trains (smaller, behind the freight trains)", def: false },
+  { key: "other", label: "Other vehicles", title: "Everything else with GPS: no train, never seen on a freight train", def: false },
 ];
 
 setBrand(cfg.brand || cfg.name, cfg.title);
@@ -35,37 +42,62 @@ setBrand(cfg.brand || cfg.name, cfg.title);
 // ---------------------------------------------------------------- state
 const q0 = new URLSearchParams(location.search);
 const h0 = new URLSearchParams(location.hash.slice(1));
+const param = (/** @type {string} */ k) => h0.get(k) || q0.get(k);
 const S = {
   vehicles: /** @type {any[]} */ ([]), poll: /** @type {any} */ (null), ts: /** @type {number|null} */ (null),
-  live: true, paused: false, error: /** @type {string|null} */ (null),
-  sel: h0.get("loco") || q0.get("loco") || null,
-  selData: /** @type {any} */ (null),
-  range: RANGES.includes(+(q0.get("days") || h0.get("days") || 0)) ? +(q0.get("days") || h0.get("days")) : st.get("range", 1),
-  on: /** @type {Record<string, boolean>} */ (Object.fromEntries(GROUPS.map(g => [g.key, st.get("on-" + g.key, g.def)]))),
+  freightN: 0, live: true, paused: false, error: /** @type {string|null} */ (null),
+  sel: param("loco"),
+  info: /** @type {any} */ (null),                           // api/vehicle info of the selected vehicle
+  on: /** @type {Record<string, boolean>} */ ({ freight: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])) }),
   q: "",
   freightIds: /** @type {Set<string>} */ (new Set()),       // ran a freight train (server) or in loks.csv
   locos: /** @type {any[]} */ ([]),                          // api/locos
   own: /** @type {Map<string, Record<string, string>>} */ (new Map()),  // loks.csv by EVN
+  types: /** @type {{series: Record<string, {model: string|null, icon: number|null}>, evn: Record<string, number>}} */ ({ series: {}, evn: {} }),
 };
 
-/** group of a vehicle: freight train, freight loco without a freight train, passenger train, other  @param {any} v */
-const groupOf = v => v.kind === "freight" ? "freight" : S.freightIds.has(v.id) ? "flok" :
-  v.kind === "passenger" ? "passenger" : "other";
+/** group of a vehicle: freight train, passenger train, freight loco without a train, other  @param {any} v */
+const groupOf = v => v.kind === "freight" ? "freight" : v.kind === "passenger" ? "passenger" : S.freightIds.has(v.id) ? "idle" : "other";
+/** model name by series (first 8 digits), own list first  @param {string} id */
+const modelOf = id => S.own.get(id)?.loktyp || S.types.series[id.slice(0, 8)]?.model || kindOf(id);
+/** picture: special livery of this vehicle > its series > none  @param {string} id */
+const imgOf = id => { const i = S.types.evn[id] ?? S.types.series[id.slice(0, 8)]?.icon; return i ? `icons/${i}.webp` : null; };
 /** @param {any} v */
-const labelOf = v => v.number ? (v.kind === "freight" ? v.number : `${v.number}`) : shortNo(v.id);
+const routeOf = v => v.origin || v.dest ? `${v.origin || "?"} → ${v.dest || "?"}` : "";
 /** @param {any} v */
-const searchText = v => `${v.number || ""} ${v.id} ${fmtEvn(v.id)} ${shortNo(v.id)} ${v.origin || ""} ${v.dest || ""} ${S.own.get(v.id)?.beschreibung || ""} ${S.own.get(v.id)?.loktyp || ""}`.toLowerCase();
+const titleOf = v => v.number ? `${v.type === "T" ? "Freight" : v.type === "S" ? "Passenger" : "Train"} ${v.number}` : "No train";
+/** @param {any} v */
+const searchText = v => `${v.number || ""} ${v.id} ${fmtEvn(v.id)} ${shortNo(v.id)} ${v.origin || ""} ${v.dest || ""} ${S.own.get(v.id)?.beschreibung || ""} ${modelOf(v.id)}`.toLowerCase();
 const visible = () => S.vehicles.filter(v => (S.on[groupOf(v)] || v.id === S.sel) && (!S.q || searchText(v).includes(S.q)));
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
-  attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a>' });
-railSwitcher(map, $("railCtl"), st);
-bindMenu(map);
-const track = lineLayer(map, { id: "track" });
-const trains = trainLayer(map, {
-  onClick: key => select(key, false),
-  tooltip: p => tipLines(p.label, p.route, p.evn, p.own),
+  base: "osm", railOpacity: 0.15, railDetailZoom: 13, viewStore: st,
+  attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
+    '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
+bindMenu(map, { collapsed: true });
+const vehicles = iconLayer(map, {
+  px: [46, 80],
+  onClick: key => select(key),
+  tooltip: p => tipLines(p.title, p.route, p.sub),
+});
+const bar = new Trackbar({
+  layer: trackLayer(map, { beforeId: vehicles.firstLayer, hm: T.hm }), time: T, store: st,
+  fetch: async (id, from, to) => {
+    const d = await api(`api/vehicle?id=${id}&from=${from}&to=${to}`);
+    if (id === S.sel) { S.info = d.info; renderDetail(); }
+    return d;
+  },
+  days: async id => [...new Set((await api(`api/days?id=${id}`)).buckets.flatMap((/** @type {number} */ t) => [T.isoDay(t), T.isoDay(t + 21599)]))],
+  online: id => S.vehicles.some(v => v.id === id),
+  runLabel: r => ({ name: r.number || "?", text: routeOf(r), color: r.type === "T" ? COLORS.freight : r.type === "S" ? COLORS.passenger : undefined }),
+  fit: coords => fitVisible(map, coords, { maxZoom: 13, gap: 55 }),
+  onLive: live => {
+    vehicles.show(live);               // past of one loco: the trains of now would only confuse
+    if (live && S.sel && tb.mode !== "live") tb.goLive();
+  },
+  onMove: () => renderDetail(),
+  onWindow: (day, range) => { tb.setHashParam("day", day); tb.setHashParam("days", range === 1 ? null : range); },
 });
 
 // ---------------------------------------------------------------- side list
@@ -73,161 +105,81 @@ const list = sideList({
   keyOf: v => v.id,
   rowHtml: v => {
     const g = groupOf(v), own = S.own.get(v.id);
-    return `<b style="color:${COLORS[g]}">${v.moving ? "▲" : "●"}</b> <b>${v.number ? `${esc(v.type || "")} ${esc(v.number)}` : esc(shortNo(v.id))}</b>
+    return `<b style="color:${COLORS[g]}">${v.number ? esc(titleOf(v)) : esc(shortNo(v.id))}</b>
       ${v.delay != null ? `<span class="small ${delayCls(v.delay)}" style="float:right">${fmtDelay(v.delay)}</span>` : ""}<br>
-      ${v.origin || v.dest ? `${esc(v.origin || "?")} → ${esc(v.dest || "?")}<br>` : ""}
-      <span class="muted">${esc(fmtEvn(v.id))}${own?.loktyp ? ` · ${esc(own.loktyp)}` : ""}${own?.beschreibung ? ` · ${esc(own.beschreibung)}` : ""}</span>`;
+      ${routeOf(v) ? `${esc(routeOf(v))}<br>` : ""}
+      <span class="muted">${esc(shortNo(v.id))} · ${esc(modelOf(v.id))}${own?.beschreibung ? ` · ${esc(own.beschreibung)}` : ""}</span>`;
   },
-  onPick: k => select(k, true),
+  onPick: k => select(k, { fit: true }),
   onSearch: q => { S.q = q.trim().toLowerCase(); render(); },
-  empty: "Nothing here – switch on more groups above.",
+  empty: "Nothing here – switch on more vehicles above.",
 });
-/** list order: freight trains, then freight locos, passenger, other; inside by number */
-const ORDER = { freight: 0, flok: 1, passenger: 2, other: 3 };
+/** list order: freight trains, idle freight locos, passenger, other; inside by number */
+const ORDER = { freight: 0, idle: 1, passenger: 2, other: 3 };
 const listSort = (/** @type {any} */ a, /** @type {any} */ b) => ORDER[groupOf(a)] - ORDER[groupOf(b)] ||
   (+(a.number || 1e9) - +(b.number || 1e9)) || a.id.localeCompare(b.id);
 
 // ---------------------------------------------------------------- detail
 const detail = new Detail({
   onClose: () => {
-    S.sel = S.selData = null;
-    tb.setHashParam("loco", null); tb.syncHash();
-    track.set([]); render();
-  },
-  onClick: e => {
-    const el = /** @type {HTMLElement} */ (e.target);
-    const tr = el.closest("tr.jump");
-    if (tr) { tb.stopPlay(); tb.goTo(+(tr.getAttribute("data-ts") || 0)); return; }
-    const r = el.closest("[data-range]");
-    if (r) { S.range = +(r.getAttribute("data-range") || 1); st.set("range", S.range); loadTrack(true); renderDetail(); }
+    S.sel = S.info = null;
+    bar.close();
+    tb.keysOff = false;
+    for (const k of ["loco", "day", "days"]) tb.setHashParam(k, null);
+    tb.syncHash();
+    render();
   },
 });
 
-let trackTimer = 0, trackSeq = 0;
-/** @param {string} key @param {boolean} fly */
-function select(key, fly) {
-  const changed = S.sel !== key;
-  S.sel = key;
-  if (changed) { S.selData = null; track.set([]); }
-  tb.setHashParam("loco", key);
-  render();
+/**
+ * Open a vehicle: panel + its own time bar with the last 24 h.
+ * @param {string} key @param {{day?: string|null, range?: number, fit?: boolean}} [o]
+ */
+function select(key, o = {}) {
+  const past = !S.live && S.ts && !o.day;      // the global time bar is in the past: stay at that moment
+  S.sel = key; S.info = null;
+  tb.stopPlay(); tb.keysOff = true;
   renderDetail();
-  loadTrack(fly);
+  tb.setHashParam("loco", key);                // after renderDetail: opening adds the history entry for the back button
+  render();
+  return bar.open(key, { range: o.range, fit: o.fit, img: imgOf(key), day: past ? T.isoDay(S.ts) : o.day, at: past ? S.ts : null });
 }
 
-/** load the track of the selected vehicle for [ts - range, ts] (debounced while the slider moves) @param {boolean} fly */
-function loadTrack(fly = false) {
-  clearTimeout(trackTimer);
-  const key = S.sel, seq = ++trackSeq;
-  if (!key) return;
-  trackTimer = setTimeout(async () => {
-    const to = S.ts || Math.floor(Date.now() / 1000);
-    try {
-      const d = await api(`api/vehicle?id=${encodeURIComponent(key)}&from=${to - S.range * 86400}&to=${to}`);
-      if (seq !== trackSeq) return;
-      S.selData = d;
-    } catch (err) {
-      if (seq !== trackSeq) return;
-      S.selData = { error: err.message };
-    }
-    drawTrack();
-    renderDetail();
-    if (fly) {
-      const v = S.vehicles.find(x => x.id === key);
-      const pts = (S.selData?.points || []).filter(p => p[1] != null && p[0] >= to - 86400).map(p => [p[2], p[1]]);
-      if (v) pts.push([v.lon, v.lat]);
-      if (pts.length) fitVisible(map, pts, { maxZoom: 11 });
-    }
-  }, S.selData ? 250 : 0);
+/** the live position of the selected vehicle goes on its track without a request */
+function pushLive() {
+  const v = S.live && S.sel ? S.vehicles.find(x => x.id === S.sel) : null;
+  if (!v || !S.ts) return;
+  const known = Object.keys(bar.runs).find(k => bar.runs[k].trainId === v.trainId);
+  const run = v.trainId ? (known ? +known || known : `live ${v.trainId}`) : null;
+  bar.push(S.sel, [S.ts, v.lat, v.lon, v.bearing, v.moving ? 1 : 0, run, v.delay],
+    run && !known ? { [run]: { trainId: v.trainId, number: v.number, type: v.type, origin: v.origin, dest: v.dest } } : {});
 }
+setInterval(() => { if (S.sel && S.live && !S.paused && !document.hidden) bar.load({ keep: true }); }, 10 * 60000);   // old end of the window moves on
 
-/** km/h between two points [ts, lat, lon] @param {any[]} a @param {any[]} b */
-function speed(a, b) {
-  const dy = (b[1] - a[1]) * 111.32, dx = (b[2] - a[2]) * 111.32 * Math.cos(a[1] * Math.PI / 180);
-  const dt = b[0] - a[0];
-  return dt > 0 ? Math.hypot(dx, dy) / (dt / 3600) : 0;
-}
-const SPEEDS = [[5, "#7d8a90"], [40, "#ff5252"], [70, "#ffb300"], [100, "#9ccc65"], [1e9, "#26c6da"]];
-/** @param {number} kmh */
-const speedColor = kmh => /** @type {string} */ (SPEEDS.find(s => kmh < +s[0])?.[1]);
-
-/** track as LineStrings, one per run of points with the same speed colour; gaps split it */
-function drawTrack() {
-  const pts = (S.selData?.points || []);
-  /** @type {any[]} */
-  const feats = [];
-  let cur = null, color = "";
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    if (a[1] == null || b[1] == null || b[0] - a[0] > GAP_S) { cur = null; continue; }
-    const c = speedColor(speed(a, b));
-    if (!cur || c !== color) {
-      cur = { type: "Feature", geometry: { type: "LineString", coordinates: [[a[2], a[1]]] }, properties: { key: "t" + i, color: c, width: 3.5 } };
-      color = c;
-      feats.push(cur);
-    }
-    cur.geometry.coordinates.push([b[2], b[1]]);
-  }
-  // from the last stored row to the vehicle's position now (the row before a long stand-still)
-  const v = S.vehicles.find(x => x.id === S.sel), last = pts[pts.length - 1];
-  if (v && last && last[1] != null) feats.push({ type: "Feature", geometry: { type: "LineString", coordinates: [[last[2], last[1]], [v.lon, v.lat]] },
-    properties: { key: "now", color: "#7d8a90", width: 2, dashed: true } });
-  track.set(feats);
-}
-
-/** consecutive points of the same run -> [{run, from, to}] (run null = without a train) */
-function runsOf(pts) {
-  /** @type {Array<{run: any, from: number, to: number}>} */
-  const out = [];
-  for (const p of pts) {
-    if (p[1] == null) continue;
-    const last = out[out.length - 1];
-    if (last && last.run === p[5] && p[0] - last.to < 3 * 3600) last.to = p[0];
-    else out.push({ run: p[5], from: p[0], to: p[0] });
-  }
-  return out;
-}
-
+let detailHtml = "";
 function renderDetail() {
   if (!S.sel) return;
-  const id = S.sel, v = S.vehicles.find(x => x.id === id), d = S.selData, info = d?.info, own = S.own.get(id);
-  const g = v ? groupOf(v) : "other";
-  const now = v ? `<div class="kv">
-      <b>Now</b><span>${v.number ? `<b style="color:${COLORS[g]}">${esc(v.type === "T" ? "Freight" : v.type === "S" ? "Passenger" : "Train")} ${esc(v.number)}</b>
-        ${v.origin || v.dest ? `· ${esc(v.origin || "?")} → ${esc(v.dest || "?")}` : ""}
-        ${v.delay != null ? `<span class="${delayCls(v.delay)}">${fmtDelay(v.delay)}</span>` : ""}` : '<span class="muted">no train</span>'}</span>
-      <b>State</b><span>${v.moving ? "moving" : "standing"}${v.since && S.live ? ` <span class="muted">· last change ${T.smartHm(v.since, S.ts)}</span>` : ""}</span>
-      <b>Position</b><span><a href="${googleUrl(v.lat, v.lon)}" target="_blank" rel="noopener">Google Maps</a> ·
-        <a href="${ormUrl(v.lat, v.lon)}" target="_blank" rel="noopener">OpenRailwayMap</a></span></div>`
-    : `<div class="muted" style="margin-top:6px">Not in the feed at ${S.ts ? T.dayHm(S.ts) : "this moment"}.</div>`;
-  const fr = info?.freightTs ? `<b>Last freight</b><span><b>${esc(info.freightNumber || "?")}</b>
-      ${info.freightOrigin || info.freightDest ? `· ${esc(info.freightOrigin || "?")} → ${esc(info.freightDest || "?")}` : ""}
-      <span class="muted">· ${T.smartHm(info.freightTs, S.ts)} · ${info.freightRuns}× freight since ${T.dayLabel(T.isoDay(info.firstSeen))}</span></span>`
-    : own?.letzter_gueterzug ? `<b>Last freight</b><span>${esc(own.letzter_gueterzug)} · ${esc(own.letzte_strecke || "")}
-      <span class="muted">· ${esc(own.zuletzt_gueterzug || "")} (own list)</span></span>` : "";
-  const pts = d?.points || [];
-  const runs = runsOf(pts).reverse();
-  const rs = d?.runs || {};
-  const runRows = runs.map(r => {
-    const ri = rs[r.run];
-    const name = ri ? `<b style="color:${ri.type === "T" ? COLORS.freight : COLORS.passenger}">${esc(ri.type || "")} ${esc(ri.number || "")}</b>
-      <span class="muted">${ri.origin || ri.dest ? `${esc(ri.origin || "?")} → ${esc(ri.dest || "?")}` : ""}</span>` : '<span class="muted">no train</span>';
-    return `<tr class="jump ${S.ts != null && S.ts >= r.from && S.ts <= r.to + 60 ? "now" : ""}" data-ts="${r.from}">
-      <td>${name}</td><td class="muted nowrap">${T.smartHm(r.from, S.ts)} – ${T.hm(r.to)}</td></tr>`;
-  }).join("");
-  const html = `<div class="title">${esc(fmtEvn(id))}</div>
-    <div class="muted">${esc([own?.loktyp || kindOf(id), countryOf(id)].filter(Boolean).join(" · "))}
-      · <a href="${photosUrl(id)}" target="_blank" rel="noopener">photos</a></div>
-    ${own?.beschreibung ? `<div>${esc(own.beschreibung)}</div>` : ""}
-    ${now}
-    ${fr ? `<div class="kv">${fr}</div>` : ""}
-    ${own?.notiz ? `<div class="muted" style="margin-top:4px">${esc(own.notiz)}</div>` : ""}
-    <div class="sub">Track <span class="seg ranges">${RANGES.map(r => `<button type="button" data-range="${r}" class="${r === S.range ? "on" : ""}">${r === 1 ? "24 h" : r + " days"}</button>`).join("")}</span></div>
-    <div class="legend">${SPEEDS.map((s, i) => `<span><i style="background:${s[1]}"></i>${i === 0 ? "stand" : i === SPEEDS.length - 1 ? `>${SPEEDS[i - 1][0]}` : `<${s[0]}`}</span>`).join("")} km/h</div>
-    ${!d ? '<div class="muted">loading…</div>' : d.error ? `<div class="vlate">${esc(d.error)}</div>` :
-      !runs.length ? '<div class="muted">No positions in this time range.</div>' :
-      `<table><tr><th>Train <span class="muted">(click: jump there)</span></th><th>Time</th></tr>${runRows}</table>`}`;
-  if (detail.isOpen) detail.update(html); else detail.open(html);
+  const id = S.sel, own = S.own.get(id), info = S.info;
+  // what the slider shows: now, or the train of that moment
+  const now = S.live ? S.vehicles.find(x => x.id === id) : null, p = bar.key === id ? bar.points[bar.cur] : null;
+  const v = bar.live || !p ? now : { ...(bar.runs[p[5]] || {}), moving: !!p[4], delay: p[6] };
+  const last = info?.freightTs ? `<b>Last freight</b><span>${esc(info.freightNumber || "?")} <span class="muted">${T.smartHm(info.freightTs, Date.now() / 1000)}</span><br>
+      ${esc(routeOf({ origin: info.freightOrigin, dest: info.freightDest }))}</span>` : own?.letzter_gueterzug ?
+    `<b>Last freight</b><span>${esc(own.letzter_gueterzug)} <span class="muted">${esc(own.zuletzt_gueterzug || "")}</span><br>${esc(own.letzte_strecke || "")}</span>` : "";
+  const img = imgOf(id);
+  const html = `<div class="head">${img ? `<img src="${img}" alt="">` : ""}<div>
+      <div class="title">${v ? esc(titleOf(v)) : "Not in the feed"}</div>
+      <div class="route">${v && routeOf(v) ? esc(routeOf(v)) : esc(shortNo(id))}</div></div></div>
+    <div class="kv"><b>Loco</b><span>${esc(fmtEvn(id))} <span class="muted">${esc(countryOf(id))}</span></span>
+      <b>Type</b><span>${esc(modelOf(id) || "–")}</span>
+      ${v ? `<b>Status</b><span>${v.moving ? "moving" : "standing"}${v.delay != null ? ` · <span class="${delayCls(v.delay)}">${fmtDelay(v.delay)}</span>` : ""}</span>` : ""}
+      ${v?.type === "T" ? "" : last}
+      ${own?.beschreibung || own?.notiz ? `<b>Note</b><span>${esc([own.beschreibung, own.notiz].filter(Boolean).join(" · "))}</span>` : ""}
+      <b>Photos</b><span><a href="${photosUrl(id)}" target="_blank" rel="noopener">bahnbilder.de ↗</a></span></div>
+    ${speedLegend()}`;
+  // only when something changed: the slider calls this for every position
+  if (!detail.isOpen) detail.open(html); else if (html !== detailHtml) detail.update(html);
+  detailHtml = html;
 }
 
 // ---------------------------------------------------------------- loco table
@@ -241,7 +193,7 @@ function locoRows() {
     const l = byId.get(id), o = S.own.get(id), v = nowById.get(id);
     const lastTs = l?.freightTs || (o?.zuletzt_gueterzug ? T.midnight(o.zuletzt_gueterzug) + 43200 : 0);
     return { id, l, o, v, lastTs,
-      type: o?.loktyp || kindOf(id), desc: o?.beschreibung || "",
+      type: modelOf(id), desc: o?.beschreibung || "",
       train: l?.freightNumber || o?.letzter_gueterzug || "",
       route: l ? [l.freightOrigin, l.freightDest].filter(Boolean).join(" → ") : o?.letzte_strecke || "",
       runs: l?.freightRuns || 0,
@@ -278,7 +230,7 @@ $("locoTable").addEventListener("click", e => {
   const s = el.closest("th[data-sort]");
   if (s) { locoSort = s.getAttribute("data-sort") || "last"; st.set("locoSort", locoSort); return renderLocos(); }
   const tr = el.closest("tr[data-id]");
-  if (tr) { toggleLocos(false); select(tr.getAttribute("data-id") || "", true); }
+  if (tr) { toggleLocos(false); select(tr.getAttribute("data-id") || "", { fit: true }); }
 });
 $("locoExport").addEventListener("click", () => {
   const rows = locoRows().sort((a, b) => b.lastTs - a.lastTs);
@@ -306,23 +258,24 @@ async function refreshLocos() {
 // ---------------------------------------------------------------- render
 function render() {
   const vis = visible();
-  trains.set(vis.map(v => {
-    const g = groupOf(v), own = S.own.get(v.id);
-    return { key: v.id, lat: v.lat, lon: v.lon, bearing: v.moving ? v.bearing : null, color: COLORS[g],
-      label: labelOf(v), dim: g === "other" || (g === "flok" && !v.number && !v.moving),
-      hi: g === "freight",
-      props: { route: v.origin || v.dest ? `${v.origin || "?"} → ${v.dest || "?"}` : v.number ? "" : "no train",
-        evn: fmtEvn(v.id) + (own?.loktyp ? ` · ${own.loktyp}` : ""), own: own?.beschreibung || "",
-        label: v.number ? `${v.type === "T" ? "Freight" : v.type === "S" ? "Passenger" : "Train"} ${v.number}` : shortNo(v.id) } };
+  vehicles.set(vis.map(v => {
+    const g = groupOf(v), own = S.own.get(v.id), look = LOOK[g];
+    return { key: v.id, lat: v.lat, lon: v.lon, img: imgOf(v.id), label: v.number || shortNo(v.id), ...look,
+      ...(v.id === S.sel ? { opacity: 1, scale: Math.max(look.scale, 0.8) } : {}),
+      props: { title: v.number ? titleOf(v) : shortNo(v.id), route: routeOf(v),
+        sub: [modelOf(v.id), own?.beschreibung, v.delay != null ? fmtDelay(v.delay) : "", v.moving ? "moving" : "standing"].filter(Boolean).join(" · ") } };
   }));
-  trains.select(S.sel);
+  vehicles.select(S.sel);
   list.render(vis.slice().sort(listSort));
   list.select(S.sel);
   /** @type {Record<string, number>} */
   const counts = {};
   for (const v of S.vehicles) counts[groupOf(v)] = (counts[groupOf(v)] || 0) + 1;
-  renderChips($("chips"), GROUPS.map(g => ({ key: g.key, color: COLORS[g.key], label: `${g.label} ${counts[g.key] || 0}`,
-    on: S.on[g.key], title: g.title })), k => { S.on[k] = !S.on[k]; st.set("on-" + k, S.on[k]); render(); });
+  S.freightN = counts.freight || 0;
+  const chips = SWITCHES.map(g => ({ key: g.key, label: `${g.label} ${counts[g.key] || 0}`, on: S.on[g.key], title: g.title }));
+  const toggle = (/** @type {string} */ k) => { S.on[k] = !S.on[k]; st.set("show-" + k, S.on[k]); render(); };
+  renderChips($("chips"), chips.filter(c => c.key !== "other"), toggle);
+  renderChips($("moreChips"), chips.filter(c => c.key === "other"), toggle);
   renderStatus();
 }
 function renderStatus() {
@@ -331,14 +284,11 @@ function renderStatus() {
   $("status").classList.remove("paused");
   if (!S.live) return setStatus(S.ts ? `History · ${T.dayHm(S.ts)}` : "History · no data for this day", false);
   const age = S.ts ? Date.now() / 1000 - S.ts : null;
-  const old = age != null && age > DATA_OLD_AFTER;
-  setStatus(`Live · ${T.hm(S.ts)}` +
-    (age != null ? ` <span class="${old ? "warn" : "muted"}">(${age < 120 ? Math.round(age) + " s" : Math.round(age / 60) + " min"} ago)</span>` : "") +
-    (S.poll?.lastError ? ` · <span class="vlate">${esc(S.poll.lastError)}</span>` : ""));
+  setStatus(`<b>${S.freightN}</b> freight train${S.freightN === 1 ? "" : "s"}` +
+    (age != null && age > DATA_OLD_AFTER ? ` · <span class="warn">data ${Math.round(age / 60)} min old</span>` : ""));
 }
 
 // ---------------------------------------------------------------- time bar
-let lastTrackTs = 0;
 const tb = new Timebar({
   el: $("timebar"), time: T, clientKey: cfg.name,
   liveRefreshMs: 15000,
@@ -347,11 +297,7 @@ const tb = new Timebar({
     const changed = d.ts !== S.ts;
     S.vehicles = d.trains; S.ts = d.ts; S.poll = d.poll; S.live = ts == null; S.error = null;
     render();
-    if (S.sel && changed) {
-      renderDetail();
-      // live: the track grows by one point per update; reload it at most every 2 min, the dashed end follows the train
-      if (!S.live || d.ts - lastTrackTs > 120) { lastTrackTs = d.ts; loadTrack(false); } else drawTrack();
-    }
+    if (S.sel && changed) { pushLive(); renderDetail(); }
     if (S.live) refreshLocos();
     return d.ts;
   },
@@ -366,20 +312,47 @@ initDebug({ map, timebar: tb, time: T, version: cfg.name,
   extra: () => [`Vehicles ${S.vehicles.length} (${visible().length} shown) · freight locos known ${S.freightIds.size} · selected ${S.sel || "–"}`,
     `Poller: ${S.poll?.polls ?? "?"} files · ${S.poll?.requests ?? "?"} requests · median delay ${S.poll?.delayMedian ?? "?"} s · ${S.poll?.lastInfo || ""}`] });
 
+// ---------------------------------------------------------------- header: clock, menu (phone), links
+function tick() {
+  $("clock").textContent = new Date().toLocaleTimeString("en-GB", { timeZone: cfg.timezone });
+  setTimeout(tick, 1005 - Date.now() % 1000);
+}
+tick();
+let clicks = 0, clickAt = 0;
+$("clock").addEventListener("click", () => {
+  clicks = Date.now() - clickAt < 1500 ? clicks + 1 : 1; clickAt = Date.now();
+  if (clicks >= 7) { clicks = 0; window.open("https://server.properties/", "_blank", "noopener"); }
+});
+const openTools = (/** @type {boolean} */ on) => { document.body.classList.toggle("tools-open", on); $("toolsBtn").setAttribute("aria-expanded", String(on)); };
+const toolsOpen = () => document.body.classList.contains("tools-open");
+$("toolsBtn").addEventListener("click", () => openTools(!toolsOpen()));
+$("tools").addEventListener("click", e => { if (/** @type {HTMLElement} */ (e.target).closest("button")) openTools(false); });
+map.on("click", () => openTools(false));
+onEsc(() => { if (!toolsOpen()) return false; openTools(false); return true; }, 28);
+// MapLibre zoom n shows the same scale as zoom n + 1 of the 256 px tile maps
+const view = () => { const c = map.getCenter(); return { lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), z: Math.round(map.getZoom() + 1) }; };
+$("googleBtn").addEventListener("click", () => { const p = view(); window.open(`https://www.google.com/maps/@${p.lat},${p.lon},${p.z}z`, "_blank", "noopener"); });
+$("ormBtn").addEventListener("click", () => { const p = view(); window.open(`https://openrailwaymap.app/#view=${p.z - 1}/${p.lat}/${p.lon}`, "_blank", "noopener"); });
+
 // own loco list (editable in the repository: web/public/data/loks.csv)
 try {
   const r = await fetch("data/loks.csv", { cache: "no-cache" });
   if (r.ok) for (const row of parseCsv(await r.text())) if (/^\d{12}$/.test(row.evn)) S.own.set(row.evn, row);
 } catch (e) { console.warn("loks.csv not loaded", e); }
 S.freightIds = new Set(S.own.keys());
+// model names and pictures by series (tools/build-icons.py)
+try { S.types = await getJSON("data/vehicles.json"); } catch (e) { console.warn("vehicles.json not loaded", e); }
 
 try { await tb.start(); } catch (e) { S.error = e.message; }
 // On GitHub Pages the API is cross-origin. Devices inside the Tailscale network resolve the Funnel host to a
 // private address, and Chrome blocks public pages from reaching private addresses: open the Pi's own page there.
 if (API && S.ts == null && /network error/.test(S.error || "")) location.replace(API + location.search + location.hash);
-if (S.sel) select(S.sel, true);
+if (S.sel) {
+  const day = (param("day") || param("date") || "").replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3");
+  select(S.sel, { fit: true, range: param("days") ? +param("days") : 1, day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : null });
+}
 /** @type {any} */ (window).__map = map;
 /** @type {any} */ (window).__tb = tb;
 /** @type {any} */ (window).__S = S;
+/** @type {any} */ (window).__bar = bar;
 /** @type {any} */ (window).__railmapReady = true;
-void isLoco;

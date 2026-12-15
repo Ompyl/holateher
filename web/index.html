@@ -16,20 +16,27 @@
 
 <header class="panel">
   <div class="brand" id="brand"></div>
-  <div class="chips" id="chips"></div>
-  <button id="locoBtn" type="button" title="Table of every freight loco">Locos</button>
   <div id="status">loading…</div>
-  <button id="menuBtn" type="button" aria-expanded="false">List</button>
+  <div id="clock"></div>
+  <button id="toolsBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="tools">☰</button>
+  <div id="tools">
+    <div class="chips" id="chips"></div>
+    <button id="menuBtn" type="button" title="List of all shown vehicles, search">List</button>
+    <button id="locoBtn" type="button" title="Table of every freight loco">Locos</button>
+    <button id="googleBtn" type="button" title="This view in Google Maps (new tab)">Google Maps ↗</button>
+    <button id="ormBtn" type="button" title="This view in OpenRailwayMap (new tab)">OpenRailwayMap ↗</button>
+  </div>
 </header>
 
 <aside id="side" class="panel">
-  <div class="sec"><input id="search" type="search" placeholder="Search…" autocomplete="off"></div>
+  <div class="sec"><input id="search" type="search" placeholder="Search number, loco, place…" autocomplete="off">
+    <div class="chips" id="moreChips"></div></div>
   <div id="list"></div>
 </aside>
 
-<div id="railCtl"></div>
 <div id="detail" class="panel"></div>
 <div id="timebar" class="panel"></div>
+<div id="trackbar" class="panel" hidden></div>
 <div id="locos" class="panel" hidden>
   <div class="bar"><b>Freight locos</b><input id="locoFilter" type="search" placeholder="Filter…" autocomplete="off">
     <span id="locoCount" class="muted"></span><button id="locoExport" type="button" title="CSV for Excel">Export</button>

@@ -52,7 +52,7 @@ export function sideList(o) {
     const k = /** @type {HTMLElement} */ (e.target).closest(".row")?.getAttribute("data-k");
     if (k == null) return;
     o.onPick(k);
-    if (isPhone()) $("side").classList.remove("open");
+    if (isPhone()) { $("side").classList.remove("open"); document.body.classList.remove("side-open"); }
   });
   let t;
   search?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => o.onSearch?.(search.value), 120); });
@@ -84,14 +84,22 @@ export function setBrand(text, title) {
 /**
  * Mobile: the List button toggles the side panel; a tap on the map or Esc closes it.
  * @param {import("maplibre-gl").Map} [map]
+ * @param {{collapsed?: boolean}} [o]  collapsed: the side list is closed on the desktop too until the button is pressed
+ *   (less on screen; default of new projects)
  */
-export function bindMenu(map) {
+export function bindMenu(map, o = {}) {
   const side = $("side"), btn = $("menuBtn");
-  const set = on => { side.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };
+  document.body.classList.toggle("side-collapsed", !!o.collapsed);
+  const set = on => {
+    side.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on));
+    document.body.classList.toggle("side-open", on);
+  };
   btn.setAttribute("aria-controls", "side");
   btn.addEventListener("click", () => set(!side.classList.contains("open")));
   map?.on("click", () => { if (isPhone()) set(false); });
-  onEsc(() => { if (!side.classList.contains("open") || !isPhone()) return false; set(false); return true; }, 20);
+  const esc = (/** @type {boolean} */ ok) => { if (!ok || !side.classList.contains("open")) return false; set(false); return true; };
+  onEsc(() => esc(isPhone()), 20);
+  onEsc(() => esc(!!o.collapsed), 5);   // desktop: an opened train closes before the list
 }
 
 /** Toggle chips: chips(el, [{key, label, on, color?, title?}], onToggle(key)). */

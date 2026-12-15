@@ -39,6 +39,7 @@ export class Timebar {
     this.dayMin = null;   // first day with data
     this.playTimer = null; this.playSpeed = 1;
     this.loadSeq = 0;
+    this.keysOff = false; // true: another bar (trackbar.js) has the keyboard
     this.render();
     this.bind();
   }
@@ -268,7 +269,7 @@ export class Timebar {
     }, 30);
     if (this.o.onEscape) onEsc(() => this.o.onEscape(), 10);
     addEventListener("keydown", e => {
-      if (typing(e)) return;
+      if (this.keysOff || typing(e)) return;
       if ((e.key === "l" || e.key === "L") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { this.goLive(); return; }
       if (e.code === "Space") {
         e.preventDefault();  // no page scroll, no "click" on a focused button
@@ -289,7 +290,7 @@ export class Timebar {
       }
     });
     addEventListener("keyup", e => {
-      if (e.code !== "Space" || typing(e)) return;
+      if (this.keysOff || e.code !== "Space" || typing(e)) return;
       e.preventDefault();
       if (spaceTimer) { clearTimeout(spaceTimer); spaceTimer = null; this.togglePlay(); return; }  // short press
       if (spaceHeld) {
