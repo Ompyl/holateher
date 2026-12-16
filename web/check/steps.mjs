@@ -170,8 +170,12 @@ export default async function (page, { shot, fail, idle }) {
       onmessage = e => { const m = JSON.parse(e.data); if (m.func === "seekTo") { cur = m.args[0]; say(3); setTimeout(() => say(1), 200); } if (m.func === "playVideo") say(1); };
       setTimeout(() => say(2), 6000);</script>`+ 'player' }));
   if (await page.locator("iframe").count()) fail("stream loaded without a hover");
+  const CAM = '.cam-marker[aria-label^="Live stream"]';
+  await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 7.4 })); await wait(300);
+  if (await seen(CAM)) fail("camera icon shown below zoom 7.5");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
-  await page.locator(".cam-marker").hover(); await wait(1000);
+  if (await page.locator(".cam-marker:visible").count() !== 2) fail("camera icons missing at zoom 8");
+  await page.locator(CAM).hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
   if (await page.locator(".cam-video iframe.ready").count()) fail("stream shown while YouTube still has its buttons on it");
@@ -179,9 +183,9 @@ export default async function (page, { shot, fail, idle }) {
   if (!(await page.locator(".cam-video iframe.ready").count())) fail("stream stays covered");
   await page.mouse.move(300, 300); await wait(500);
   if (await seen(".cam-pop")) fail("stream still shown after leaving the icon");
-  await page.locator(".cam-marker").hover(); await wait(300);
+  await page.locator(CAM).hover(); await wait(300);
   if (!(await seen(".cam-video iframe.ready"))) fail("second hover does not show the stream at once");
-  await page.locator(".cam-marker").click(); await page.mouse.move(300, 300); await wait(500);
+  await page.locator(CAM).click(); await page.mouse.move(300, 300); await wait(500);
   if (!(await seen(".cam-pop"))) fail("a click does not keep the stream open");
   // a pause (browser in the background) keeps the last picture; going back loads behind the running picture
   await wait(3000);

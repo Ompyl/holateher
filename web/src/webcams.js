@@ -10,6 +10,11 @@ import { maplibregl } from "./kit/basemap.js";
 const CAMS = [
   { name: "Freilassing station", lat: 47.837859, lon: 12.970909, video: "0MlyBggb_Vo", timezone: "Europe/Berlin" },
 ];
+// Owners that do not allow embedding without permission (DegNet says so in its FAQ): only a link to their own page.
+const LINKS = [
+  { name: "Plattling station", lat: 48.779482, lon: 12.864016, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla" },
+];
+const MIN_ZOOM = 7.5;                           // the icons on the map appear from here on
 const YT = "https://www.youtube-nocookie.com";
 const BUTTONS_GONE_MS = 4000;
 const KEEP_MS = 60000;                          // hidden: goes on for a while, the next hover shows it at once
@@ -56,6 +61,13 @@ function player(box, cam, ago, onClean) {
     resume() { if (info.playerState !== 1) cmd("playVideo"); },
     remove() { clearTimeout(timer); removeEventListener("message", onMsg); f.remove(); },
   };
+}
+
+/** @param {string} label */
+function icon(label) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "cam-marker"; b.title = label; b.setAttribute("aria-label", label); b.innerHTML = ICON;
+  return b;
 }
 
 /** @param {import("maplibre-gl").Map} map */
@@ -139,8 +151,8 @@ export function initWebcams(map) {
       if (!pinned) leave = window.setTimeout(() => show(false), e.relatedTarget ? LEAVE_MS : LEAVE_WINDOW_MS);
     };
 
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "cam-marker"; b.setAttribute("aria-label", `Live stream: ${cam.name}`); b.innerHTML = ICON;
+    const b = icon(`Live stream: ${cam.name}`);
+    b.removeAttribute("title");               // the video itself comes up on hover
     b.addEventListener("click", e => { e.stopPropagation(); pin(!pinned); });
     for (const x of [b, el]) { x.addEventListener("pointerenter", enter); x.addEventListener("pointerleave", out); }
     pic.addEventListener("click", () => window.open(`https://www.youtube.com/watch?v=${cam.video}`, "_blank", "noopener"));
@@ -155,12 +167,21 @@ export function initWebcams(map) {
     setInterval(() => { if (pinned && document.activeElement !== slider) renderBar(); }, 5000);
     new maplibregl.Marker({ element: b }).setLngLat([cam.lon, cam.lat]).addTo(map);
     map.on("click", () => { if (pinned) pin(false); });
+    map.on("zoom", () => { if (shown && !pinned && map.getZoom() < MIN_ZOOM) show(false); });    // its icon is gone
     return { cam, pin, isPinned: () => pinned };
   });
 
+  for (const l of LINKS) {
+    const b = icon(`${l.name}: open the live picture (new tab)`);
+    b.addEventListener("click", e => { e.stopPropagation(); window.open(l.url, "_blank", "noopener"); });
+    new maplibregl.Marker({ element: b }).setLngLat([l.lon, l.lat]).addTo(map);
+  }
+  const zoomed = () => map.getContainer().classList.toggle("no-cams", map.getZoom() < MIN_ZOOM);
+  map.on("zoom", zoomed); zoomed();
+
   btn.addEventListener("click", () => {
     const c = cams[0];
-    if (!c.isPinned()) map.easeTo({ center: [c.cam.lon, c.cam.lat], duration: 600 });
+    if (!c.isPinned()) map.easeTo({ center: [c.cam.lon, c.cam.lat], zoom: Math.max(map.getZoom(), MIN_ZOOM + .5), duration: 600 });
     c.pin(!c.isPinned());
   });
   onEsc(() => { const c = cams.find(x => x.isPinned()); if (!c) return false; c.pin(false); return true; }, 24);
