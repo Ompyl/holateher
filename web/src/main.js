@@ -14,7 +14,7 @@ import { trackLayer } from "./kit/track.js";
 import { Trackbar } from "./kit/trackbar.js";
 import { initDebug } from "./kit/debug.js";
 import { initWebcams } from "./webcams.js";
-import { fmtEvn, shortNo, kindOf, isDiesel, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
+import { fmtEvn, shortNo, kindOf, isDiesel, isPassengerStock, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
 
 const cfg = __APP__;
 const T = timeIn(cfg.timezone);
@@ -74,7 +74,8 @@ const lastWasShuttle = id => {
 };
 /** group of a vehicle: freight train, passenger train, border shuttle, freight loco without a train number
  *  (active = it moved in the last 6 hours, idle = standing longer; abroad the feed often has no train), other  @param {any} v */
-const groupOf = v => v.kind === "freight" ? (isShuttle(v.origin, v.dest) ? "shuttle" : "freight") : v.kind === "passenger" ? "passenger" :
+const groupOf = v => isPassengerStock(v.id) ? (v.kind === "loco" ? "other" : "passenger") :      // empty runs of railcars are type T too
+  v.kind === "freight" ? (isShuttle(v.origin, v.dest) ? "shuttle" : "freight") : v.kind === "passenger" ? "passenger" :
   !S.freightIds.has(v.id) ? "other" : lastWasShuttle(v.id) ? "shuttle" : v.moving || v.moved ? "active" : "idle";
 /** model name by series (first 8 digits), own list first  @param {string} id */
 const modelOf = id => S.own.get(id)?.loktyp || S.types.series[id.slice(0, 8)]?.model || kindOf(id);
@@ -185,7 +186,7 @@ function renderDetail() {
   // what the slider shows: now, or the train of that moment
   const now = S.live ? S.vehicles.find(x => x.id === id) : null, p = bar.key === id ? bar.points[bar.cur] : null;
   const v = bar.live || !p ? now : { ...(bar.runs[p[5]] || {}), moving: !!p[4], delay: p[6] };
-  const last = info?.freightTs ? `<b>Last freight</b><span>${esc(info.freightNumber || "?")} <span class="muted">${T.smartHm(info.freightTs, Date.now() / 1000)}</span><br>
+  const last = info?.freightTs && !isPassengerStock(id) ? `<b>Last freight</b><span>${esc(info.freightNumber || "?")} <span class="muted">${T.smartHm(info.freightTs, Date.now() / 1000)}</span><br>
       ${esc(routeOf({ origin: info.freightOrigin, dest: info.freightDest }))}</span>` : own?.letzter_gueterzug ?
     `<b>Last freight</b><span>${esc(own.letzter_gueterzug)} <span class="muted">${esc(own.zuletzt_gueterzug || "")}</span><br>${esc(own.letzte_strecke || "")}</span>` : "";
   const img = imgOf(id);
@@ -274,7 +275,7 @@ async function refreshLocos() {
   if (Date.now() - locosAt < 60000) return;
   locosAt = Date.now();
   try {
-    S.locos = (await api("api/locos")).locos;
+    S.locos = (await api("api/locos")).locos.filter((/** @type {any} */ l) => !isPassengerStock(l.id));
     S.lastFreight = new Map(S.locos.map(l => [l.id, l]));
     S.freightIds = new Set([...S.locos.map(l => l.id), ...S.own.keys()]);
     render(); renderLocos();

@@ -25,6 +25,19 @@ export default async function (page, { shot, fail, idle }) {
     .filter(f => /^9[28]/.test(f.properties.key) !== f.properties.smoke >= 0).length);
   if (wrong) fail(`${wrong} vehicles with a wrong exhaust cloud`);
 
+  // railcars never count as freight, also after an empty run with a freight number (type T)
+  const railcars = await page.evaluate(() => {
+    const S = /** @type {any} */ (window).__S, v = S.vehicles.find(x => x.kind === "loco" && /^9[45]/.test(x.id));
+    if (!v) return "none in the data";
+    const on = () => /** @type {any} */ (window).__map.getSource("vehicles").serialize().data.features.some(f => /^9[345]/.test(f.properties.key));
+    const was = { ...v };
+    S.freightIds.add(v.id); v.moved = S.ts;
+    document.getElementById("search")?.dispatchEvent(new Event("input"));      // render again
+    return new Promise(r => setTimeout(() => { const bad = on(); S.freightIds.delete(v.id); Object.assign(v, was); r(bad ? "shown" : "hidden"); }, 600));
+  });
+  console.log("railcar after an empty freight run:", railcars);
+  if (railcars === "shown") fail("a railcar is shown although passenger trains are off");
+
   // freight locos without a train are faint only when they have not moved for hours
   const faint = await page.evaluate(() => {
     const S = /** @type {any} */ (window).__S, out = { active: 0, idle: 0, wrong: 0 };

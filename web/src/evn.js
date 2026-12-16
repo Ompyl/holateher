@@ -24,6 +24,9 @@ export const shortNo = n => isEvn(n) ? n.slice(5, 8) + " " + n.slice(8, 11) : St
 /** locos only (no multiple units): 91 electric, 92 diesel, 97/98 shunters  @param {string} n */
 export const isLoco = n => /^(91|92|97|98|90)/.test(n);
 
+/** passenger stock: multiple units (93-95) and coaches / driving trailers (5x-8x)  @param {string} n */
+export const isPassengerStock = n => /^(9[345]|[5-8])/.test(n);
+
 /** diesel locos: 92 main line, 98 shunters (97 = electric shunters, 95 = diesel multiple units)  @param {string} n */
 export const isDiesel = n => /^(92|98)/.test(n);
 
