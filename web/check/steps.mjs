@@ -106,8 +106,15 @@ export default async function (page, { shot, fail, idle }) {
   await page.locator("#timebar .stepPrev").click(); await wait(800);
   if (!/[#&]t=\d+/.test(page.url())) fail("no t= in the URL after stepping back");
   if (!(await page.locator("#status.hist").count())) fail("status does not show history mode");
+  const t0 = await page.evaluate(() => /** @type {any} */ (window).__S.ts);
   await open();
   if (await page.locator("#trackbar .live.on").count()) fail("a vehicle opened in the past is live");
+  if (await page.evaluate(() => /** @type {any} */ (window).__S.ts) !== t0) fail("opening a vehicle in the past moved the global time");
+  if (await layer("vehicles") !== "visible") fail("a click in the past hid the other vehicles");
+  await page.keyboard.press("ArrowLeft"); await wait(200);
+  if (await layer("vehicles") !== "none") fail("other vehicles still shown after moving the slider in the past");
+  await page.keyboard.press("ArrowRight"); await wait(200);
+  if (await layer("vehicles") !== "visible") fail("vehicles not back at the moment of the map");
   // the same for one that has been standing all the time (no stored point at that moment)
   const still = await page.evaluate(async () => {
     const w = /** @type {any} */ (window), at = w.__S.ts;
@@ -146,6 +153,16 @@ export default async function (page, { shot, fail, idle }) {
   if (await page.locator("#locos:not([hidden])").count()) fail("loco table stayed open after a row click");
   if (!(await seen("#detail"))) fail("row click in the loco table did not open the loco");
   await page.keyboard.press("Escape"); await wait(300);
+
+  // live stream: nothing from YouTube before the click, muted, gone after closing
+  if (await page.locator("iframe").count()) fail("stream loaded without a click");
+  await page.route("https://www.youtube-nocookie.com/**", r => r.fulfill({ contentType: "text/html", body: "player" }));   // test without YouTube
+  await page.locator("#camBtn").click();
+  if (!/autoplay=1&mute=1/.test(await page.locator("#cam iframe").getAttribute("src") || "")) fail("stream does not start muted");
+  await wait(500);
+  await page.locator("#map").focus(); await page.keyboard.press("Escape");
+  if (await page.locator("iframe").count()) fail("Esc did not close the stream");
+  if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");
 
   // idle: the status says paused, the next mouse move resumes
   await page.evaluate(() => { const tb = /** @type {any} */ (window).__tb; tb.lastActivity = Date.now() - tb.o.idleMs - 1000; tb.setPaused(true); });

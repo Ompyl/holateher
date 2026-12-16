@@ -21,10 +21,13 @@ export class Trackbar {
    *   fetch: (key: string, from: number, to: number) => Promise<{points: any[][], runs: Record<string, any>}>,
    *   days?: (key: string) => Promise<string[]>, store: {get: Function, set: Function},
    *   online?: (key: string) => boolean, runLabel: (run: any) => {name: string, text?: string, color?: string},
-   *   fit: (coords: Array<[number, number]>) => void, onLive?: (live: boolean) => void, onMove?: (bar: Trackbar) => void,
+   *   fit: (coords: Array<[number, number]>) => void, onLive?: (live: boolean) => void,
+   *   moment?: () => number|null, onOthers?: (show: boolean) => void, onMove?: (bar: Trackbar) => void,
    *   onWindow?: (day: string|null, range: number) => void}} o
    *   points: [ts, lat, lon, bearing, moving, run, ...] (lat null = not in the feed); runs: run id -> anything for runLabel;
    *   days: ISO days with data; onLive(false): the slider shows the past (hide the live vehicles);
+   *   moment: time of the vehicles the app shows on the map; onOthers(show): the slider is at that time (or live), so the
+   *   other vehicles fit; false: slider moved away or playing;
    *   onWindow: day / range changed (put them into the address)
    */
   constructor(o) {
@@ -33,6 +36,7 @@ export class Trackbar {
     this.key = null; this.day = null; this.range = 1;
     this.points = []; this.runs = {}; this.t = analyseTrack([]); this.trains = []; this.days = [];
     this.cur = 0; this.live = true; this.playing = false; this.seq = 0;
+    this.others = true; this.opening = false;
     this.speed = SPEEDS.includes(o.store.get("playSpeed", 8)) ? o.store.get("playSpeed", 8) : 8;
     this.render();
     this.bind();
@@ -122,6 +126,7 @@ export class Trackbar {
     this.points = []; this.runs = {}; this.days = [];
     this.range = RANGES.some(r => r[0] === opt.range) ? opt.range : 1;   // every vehicle starts with 24 h unless told otherwise
     this.day = opt.day && opt.day < T.today() ? opt.day : null;
+    this.opening = opt.at != null;       // until the track is here: not live, although there are no points yet
     this.setLive(this.day == null && opt.at == null);
     this.build();
     this.el.hidden = false;
@@ -129,6 +134,7 @@ export class Trackbar {
     this.o.layer.markerImage(opt.img || null);
     this.o.days?.(key).then(d => { if (this.key === key) { this.days = d; this.renderWindow(); } }, () => {});
     await this.load(opt);
+    if (this.key === key) this.opening = false;
   }
 
   close() {
@@ -141,6 +147,7 @@ export class Trackbar {
     this.ui.cal.classList.remove("open");
     document.body.classList.remove("trackbar-open");
     this.setLive(true);
+    this.setOthers(true);
   }
 
   // ------------------------------------------------------------ data
@@ -214,7 +221,8 @@ export class Trackbar {
     this.renderWindow();
     if (!pts.length) {
       this.o.layer.marker(null);
-      this.setLive(!this.day);
+      this.setLive(!this.day && !this.opening);
+      this.setOthers(this.live || this.opening);
       u.time.textContent = "–";
       u.info.textContent = this.day ? "No positions on this day." : "No positions in this time.";
       return;
@@ -234,7 +242,9 @@ export class Trackbar {
     const T = this.o.time, u = this.ui, t = this.t, p = this.points[i];
     u.slider.value = String(i);
     this.setLive(!this.day && !playing && i === n - 1 && (this.o.online?.(this.key) ?? true));
-    this.o.layer.marker(this.live ? null : t.coords[i]);   // live: the vehicle itself is on the map
+    const own = this.live || (!this.playing && this.o.moment?.() === p[0]);
+    this.o.layer.marker(own ? null : t.coords[i]);   // else the vehicle itself is on the map
+    this.setOthers(own);
     this.o.layer.cursor(i === n - 1 ? Infinity : i);
     u.time.innerHTML = `${T.hm(p[0])}<small>${T.dayHm(p[0]).replace(/ [^ ]*$/, "")}</small>`;
     const kmh = t.speedAt[i], stop = t.stops.find(s => i >= s.i0 && i <= s.i1);
@@ -257,6 +267,11 @@ export class Trackbar {
     if (on === this.live) return;
     this.live = on;
     this.o.onLive?.(on);
+  }
+  setOthers(show) {
+    if (show === this.others) return;
+    this.others = show;
+    this.o.onOthers?.(show);
   }
   goLive() {
     this.stop();

@@ -1,6 +1,6 @@
 {
-    "version":  "1.5.0",
-    "commit":  "3e255b9+dirty",
+    "version":  "1.6.0",
+    "commit":  "a24a783+dirty",
     "updated":  "2026-12-16",
     "files":  {
                   "deploy/app.service":  "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
@@ -19,7 +19,7 @@
                   "server/test_railkit.py":  "4b847f72f74de5acff4a733c999686a3d21b3fcd8c1a0f081bc7c53879f94570",
                   "web/check/check.mjs":  "63add6851b790b89310e7ce28d0a9033b3794038eac5acd51486432caa2a8083",
                   "web/check/unit.mjs":  "eb521d84f9f7b0b8a77efb7f2204cbf1dd10ed3b87ae22965dbcad91d9bc240b",
-                  "web/src/kit/basemap.js":  "30a97944e89f50cfb465bbac962abcbfe649604d2ef7935117d71e2121a12f3f",
+                  "web/src/kit/basemap.js":  "a319797396f1ee3cecbe6cf3b68048bcf0f8c669bbe2dc074a01795ee29fc0d4",
                   "web/src/kit/calendar.js":  "ad567bce0fa72b1ce4e2b692381eb1e4af15fd7d344935acdc7218e669217749",
                   "web/src/kit/debug.js":  "5231dd1dd348785e11f23eda67959fdc714631d32acf75c86b165b29db36a2fb",
                   "web/src/kit/icons.js":  "10e4a20bbe038f64b28479652b6e4312158728d12dfe2bf78166ff9f9dc49307",
@@ -29,7 +29,7 @@
                   "web/src/kit/symbols.js":  "3225b39b93a3d6c25901d508683b62827113df1b0f543067a05d73382db297af",
                   "web/src/kit/timebar.js":  "807077e894c1410cfa93fb04a79721e43b731ad303d370f731b66ad116ebc893",
                   "web/src/kit/track.js":  "71dfe00bb7be8d29ca254e225592b573ba74dbc2febf1e55080ad1780a611d3e",
-                  "web/src/kit/trackbar.js":  "a1a64cfd7407d835494a9e0066e229b2382fa1c99629dc059324003888231ab6",
+                  "web/src/kit/trackbar.js":  "f74159b5f61961b428982dc359d3c9ab76f26f3d1cbfbb51325b621cc7cc68fe",
                   "web/src/kit/trains.js":  "1c96200a776de4fde7cbf63f5947b6bb80e121f0f2b9a07a26c658a0ada38cde",
                   "web/src/kit/util.js":  "2549e3ab1261819f59eb8f6d094b7219ec935be2644693f30555a1f5747f95fa"
               }

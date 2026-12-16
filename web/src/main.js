@@ -10,9 +10,10 @@ import { Timebar } from "./kit/timebar.js";
 import { Detail, sideList, setStatus, setBrand, bindMenu, renderChips } from "./kit/panels.js";
 import { tipLines } from "./kit/trains.js";
 import { iconLayer } from "./kit/icons.js";
-import { trackLayer, speedLegend } from "./kit/track.js";
+import { trackLayer } from "./kit/track.js";
 import { Trackbar } from "./kit/trackbar.js";
 import { initDebug } from "./kit/debug.js";
+import { initWebcams } from "./webcams.js";
 import { fmtEvn, shortNo, kindOf, isDiesel, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
 
 const cfg = __APP__;
@@ -89,10 +90,11 @@ const visible = () => S.vehicles.filter(v => (isOn(v) || v.id === S.sel) && (!S.
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
-  base: "osm", railMute: 0.7, railDetailZoom: 13, viewStore: st,
+  base: "osm", zoomButtons: false, railMute: 0.7, railDetailZoom: 13, viewStore: st,
   attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
     '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
 bindMenu(map, { collapsed: true });
+initWebcams(map);
 const vehicles = iconLayer(map, {
   px: [46, 80], accent: SELECTED,
   onClick: key => select(key),
@@ -110,9 +112,10 @@ const bar = new Trackbar({
   runLabel: r => ({ name: r.number || "?", text: routeOf(r), color: r.type === "T" ? COLORS.freight : r.type === "S" ? COLORS.passenger : undefined }),
   fit: coords => fitVisible(map, coords, { maxZoom: 13, gap: 55 }),
   onLive: live => {
-    vehicles.show(live);               // past of one loco: the trains of now would only confuse
     if (live && S.sel && tb.mode !== "live") tb.goLive();
   },
+  moment: () => S.live ? null : S.ts,
+  onOthers: show => vehicles.show(show),   // slider at another time than the map: the other trains would only confuse
   onMove: () => renderDetail(),
   onWindow: (day, range) => { tb.setHashParam("day", day); tb.setHashParam("days", range === 1 ? null : range); },
 });
@@ -194,7 +197,7 @@ function renderDetail() {
       ${(now && groupOf(now) === "shuttle") || (!now && lastWasShuttle(id)) ? `<b>Group</b><span class="muted">Záhony–Csop shuttle</span>` : ""}
       ${own?.beschreibung || own?.notiz ? `<b>Note</b><span>${esc([own.beschreibung, own.notiz].filter(Boolean).join(" · "))}</span>` : ""}
       <b>Photos</b><span><a href="${photosUrl(id)}" target="_blank" rel="noopener">bahnbilder.de ↗</a></span></div>
-    ${speedLegend()}`;
+`;
   // only when something changed: the slider calls this for every position
   if (!detail.isOpen) detail.open(html); else if (html !== detailHtml) detail.update(html);
   detailHtml = html;

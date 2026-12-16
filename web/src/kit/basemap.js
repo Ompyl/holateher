@@ -111,7 +111,7 @@ export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDe
  * App layers added afterwards sit on top of the railway lines.
  * Falls back to the base map alone if the ORM style is not available.
  * @param {{container: string|HTMLElement, center: [number, number], zoom: number, ormStyleUrl?: string, base?: "osm"|"dark",
- *          baseStyleUrl?: string, railOpacity?: number, railMute?: number, railDetailZoom?: number, attribution?: string,
+ *          baseStyleUrl?: string, zoomButtons?: boolean, railOpacity?: number, railMute?: number, railDetailZoom?: number, attribution?: string,
  *          viewStore?: {get: Function, set: Function}}} o
  *   base: see the top of this file; railMute: 0.7 keeps trains and tracks readable on "osm";
  *   viewStore: storage() of the app, the last map view is kept there and used instead of center / zoom
@@ -132,7 +132,7 @@ export async function createMap(o) {
   map.touchZoomRotate.disableRotation();
   map.keyboard.disable();  // arrow keys belong to the time bar
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [o.attribution, o.base === "osm" ? ATTRIBUTION_OSM : ATTRIBUTION].filter(Boolean).join(" · ") }));
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  if (o.zoomButtons !== false) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   // phones: the attribution starts as the (i) button, open it would cover a good part of the map
   if (isPhone()) map.once("load", () => map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
   if (o.viewStore) map.on("moveend", () => o.viewStore.set("view", { center: map.getCenter().toArray(), zoom: map.getZoom() }));
