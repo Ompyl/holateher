@@ -32,22 +32,30 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 
 /* bottom bar: always the same height; with a vehicle open everything is in one line, Live and the day stay where they were,
    the trains of the loco float above it */
-:root { --bar:46px; }
+:root { --bar:68px; }      /* like the header */
 #timebar, #trackbar { height:calc(var(--bar) + env(safe-area-inset-bottom)); }
 #trackbar .runs { position:absolute; left:8px; bottom:100%; max-width:calc(100% - 520px); margin:0 0 6px; padding:2px 4px; }
-.trackbar-open #side { bottom:calc(var(--dock-h, 46px) + 44px); }
+.trackbar-open #side { bottom:calc(var(--dock-h, 68px) + 48px); }
 @media (min-width:761px) {
+  #timebar, #trackbar { font-size:16px; } #trackbar .play { flex:none; } #side { bottom:calc(var(--bar) + 10px); }
+  #timebar > button, #timebar .grp button, #trackbar .live, #trackbar .speed, #trackbar .fit, #trackbar .grp > button, #trackbar .daybtn { height:40px; padding:0 13px; font-size:16px; }
+  #timebar .daybtn, #trackbar .daybtn { min-width:124px; }
+  #timebar .slider, #trackbar .slider { height:24px; }
+  #timebar .when { min-width:140px; }
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:var(--bar); }
   #trackbar:not([hidden]) { display:flex; align-items:center; gap:8px; }
   #trackbar .row { display:contents; }
-  #trackbar .live { order:1; } #trackbar .grp { order:2; } #trackbar .play { order:3; width:36px; height:29px; font-size:13px; } #trackbar .speed { order:4; }
+  #trackbar .live { order:1; } #trackbar .grp { order:2; } #trackbar .play { order:3; width:46px; height:40px; font-size:16px; } #trackbar .speed { order:4; }
   #trackbar .seg { order:5; } #trackbar .fit { order:6; } #trackbar .slider { order:7; } #trackbar .info { order:8; flex-wrap:nowrap; white-space:nowrap; }
-  #trackbar .info .now { min-width:112px; text-align:right; font-variant-numeric:tabular-nums; }      /* the slider keeps its width */
-  #trackbar .time { order:9; display:flex; flex-direction:row-reverse; align-items:baseline; justify-content:flex-start; gap:5px; min-width:118px; font-size:14px; font-weight:400; }
-  #trackbar .time small { display:inline; font-size:14px; color:inherit; }
-  #trackbar .daybtn { min-width:104px; }
+  #trackbar .info .now { min-width:124px; text-align:right; font-variant-numeric:tabular-nums; }      /* the slider keeps its width */
+  #trackbar .time { order:9; display:flex; flex-direction:row-reverse; align-items:baseline; justify-content:flex-start; gap:5px; min-width:140px; font-size:16px; font-weight:400; }
+  #trackbar .time small { display:inline; font-size:16px; color:inherit; }
+  #trackbar .seg button { height:38px; padding:0 10px; font-size:15px; } #trackbar .info { font-size:15px; }
 }
-@media (min-width:761px) and (max-width:1320px) { #trackbar .fit, #trackbar .info .sum { display:none; } #trackbar .seg button { padding:4px 7px; } }
-@media (min-width:761px) and (max-width:960px) { #trackbar .info, #trackbar .seg [data-n="14"], #trackbar .seg [data-n="7"] { display:none; } }
+@media (min-width:761px) and (max-width:1700px) { #trackbar .info .sum { display:none; } }
+@media (min-width:761px) and (max-width:1380px) { #trackbar .fit { display:none; } #trackbar .seg button { padding:0 7px; } }
+@media (min-width:761px) and (max-width:1120px) { #trackbar .info, #trackbar .seg [data-n="14"], #trackbar .seg [data-n="7"] { display:none; } }
+@media (min-width:761px) and (max-width:900px) { #trackbar .seg { display:none; } }
 @media (max-width:760px) {
   :root { --bar:110px; }
   #timebar { align-content:space-between; }
@@ -71,7 +79,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .no-cams .cam-marker { display:none; } .cam-marker svg { fill:#98a4a9; }
 .cam-marker svg { display:block; width:100%; height:100%; } .cam-marker:hover svg, .cam-marker.on svg { transform:scale(1.15); }
 
-#locos { position:absolute; z-index:14; top:calc(var(--head) + 4px); left:10px; right:10px; bottom:74px; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+#locos { position:absolute; z-index:14; top:calc(var(--head) + 4px); left:10px; right:10px; bottom:calc(var(--bar) + 8px); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
 #locos[hidden] { display:none; }
 #locos .bar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
 #locos .bar input { flex:1; max-width:320px; background:var(--hi); border:1px solid var(--line); border-radius:7px; padding:5px 8px; outline:none; }
