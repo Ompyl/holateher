@@ -16,12 +16,13 @@ maplibregl.setWorkerUrl(workerUrl);
 const ORM = "https://openrailwaymap.app";
 const BASE_STYLE = "https://tiles.openfreemap.org/styles/dark";
 /**
- * Looks of the "osm" base map: page colour behind the half transparent OSM tiles, and the average colour of the result
- * (muted railway lines go towards it). "black" = like the dark theme of OpenRailwayMap (35 % map over black).
+ * Looks of the "osm" base map: page colour behind the half transparent OSM tiles, and the colour that muted railway lines
+ * go towards (grey: average colour of the map; on black a grey part would look like a milky veil over the tracks).
+ * "black" = like the dark theme of OpenRailwayMap (35 % map over black).
  */
 const OSM_LOOKS = {
-  grey: { background: "#1b262b", saturation: -0.5, opacity: 0.5, average: "#7c8280" },
-  black: { background: "#000000", saturation: -0.6, opacity: 0.35, average: "#4c4f4d" },
+  grey: { background: "#1b262b", saturation: -0.5, opacity: 0.5, mute: "#7c8280" },
+  black: { background: "#000000", saturation: -0.6, opacity: 0.35, mute: "#000000" },
 };
 /** OSM raster tiles over the page colour. Glyphs: the fonts swapFonts() uses. @param {{background: string, saturation: number, opacity: number}} look */
 const osmStyle = look => ({
@@ -51,29 +52,29 @@ function swapFonts(v) {
 }
 
 /**
- * Mix a line colour with the average colour of the map (0 = as it is, 1 = map). Paler lines without transparency: translucent ones look
+ * Mix a line colour with another one (0 = as it is, 1 = the other one). Paler lines without transparency: translucent ones look
  * grainy, because the many short pieces of a railway line overlap at every joint.
- * @param {any} color @param {number} k @param {string} grey @returns {any}
+ * @param {any} color @param {number} k @param {string} to @returns {any}
  */
-function muted(color, k, grey) {
+function muted(color, k, to) {
   // a zoom expression has to stay the outermost one: mix its output colours
   if (Array.isArray(color) && JSON.stringify(color).includes('["zoom"]')) {
-    if (color[0] === "step") return color.map((v, i) => i >= 2 && i % 2 === 0 ? muted(v, k, grey) : v);
-    if (color[0] === "interpolate") return color.map((v, i) => i >= 4 && i % 2 === 0 ? muted(v, k, grey) : v);
-    if (color[0] === "let") return color.map((v, i) => i === color.length - 1 ? muted(v, k, grey) : v);
+    if (color[0] === "step") return color.map((v, i) => i >= 2 && i % 2 === 0 ? muted(v, k, to) : v);
+    if (color[0] === "interpolate") return color.map((v, i) => i >= 4 && i % 2 === 0 ? muted(v, k, to) : v);
+    if (color[0] === "let") return color.map((v, i) => i === color.length - 1 ? muted(v, k, to) : v);
   }
-  return ["interpolate", ["linear"], k, 0, color, 1, grey];
+  return ["interpolate", ["linear"], k, 0, color, 1, to];
 }
 
 /**
  * Merge the base style and the ORM style into one style.
  * @param {any} base   OpenFreeMap style JSON
  * @param {any} orm    openrailwaymap.app/style.json
- * @param {{railOpacity?: number, railMute?: number, railDetailZoom?: number, mapGrey?: string}} opts  railMute: see muted(), used instead of
+ * @param {{railOpacity?: number, railMute?: number, railDetailZoom?: number, muteTo?: string}} opts  railMute: see muted(), used instead of
  *   railOpacity; railOpacity < 1 dims the ORM lines so the app's own layers
  *   stand out; ORM station dots and labels only from railDetailZoom on (they clutter the overview)
  */
-export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDetailZoom = 9, mapGrey = OSM_LOOKS.grey.average } = {}) {
+export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDetailZoom = 9, muteTo = OSM_LOOKS.grey.mute } = {}) {
   const abs = u => typeof u === "string" && u.startsWith("/") ? ORM + u : u;
   const sources = { ...base.sources };
   for (const [k, src] of Object.entries(orm.sources)) {
@@ -97,7 +98,7 @@ export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDe
     if (out.layout?.["text-font"]) out.layout = { ...out.layout, "text-font": swapFonts(out.layout["text-font"]) };
     if ((out.type === "symbol" || out.type === "circle") && railDetailZoom) out.minzoom = Math.max(out.minzoom || 0, railDetailZoom);
     if (out.type === "line" && railMute > 0) {
-      out.paint = { ...(out.paint || {}), "line-color": muted(out.paint?.["line-color"] ?? "#000", railMute, mapGrey) };
+      out.paint = { ...(out.paint || {}), "line-color": muted(out.paint?.["line-color"] ?? "#000", railMute, muteTo) };
     } else if (out.type === "line" && railOpacity < 1) {
       const p = { ...(out.paint || {}) };
       const o = p["line-opacity"];
@@ -120,7 +121,7 @@ export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDe
  * @param {{container: string|HTMLElement, center: [number, number], zoom: number, ormStyleUrl?: string, base?: "osm"|"dark", osmLook?: "grey"|"black",
  *          baseStyleUrl?: string, zoomButtons?: boolean, railOpacity?: number, railMute?: number, railDetailZoom?: number, attribution?: string,
  *          viewStore?: {get: Function, set: Function}}} o
- *   base: see the top of this file; osmLook: brightness of "osm", see OSM_LOOKS; railMute: 0.7 keeps trains and tracks readable on "osm";
+ *   base: see the top of this file; osmLook: brightness of "osm", see OSM_LOOKS; railMute: 0.7 keeps trains and tracks readable on "osm", about 0.45 on its "black" look;
  *   viewStore: storage() of the app, the last map view is kept there and used instead of center / zoom
  * @returns {Promise<maplibregl.Map>}
  */
@@ -131,7 +132,7 @@ export async function createMap(o) {
     fetch(o.ormStyleUrl || "ormstyle.json").then(r => r.ok ? r.json() : null).catch(() => null),
   ]);
   if (!orm) console.warn("OpenRailwayMap style not available, base map only");
-  const style = orm ? mergeStyles(base, orm, { railOpacity: o.railOpacity, railMute: o.railMute, railDetailZoom: o.railDetailZoom, mapGrey: look.average }) : base;
+  const style = orm ? mergeStyles(base, orm, { railOpacity: o.railOpacity, railMute: o.railMute, railDetailZoom: o.railDetailZoom, muteTo: look.mute }) : base;
   const view = o.viewStore?.get("view", null);
   const map = new maplibregl.Map({
     container: o.container, style, center: view?.center || o.center, zoom: view?.zoom ?? o.zoom,
