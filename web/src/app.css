@@ -28,7 +28,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 #detail .route { color:var(--muted); }
 @media (min-width:761px) { .side-collapsed .maplibregl-ctrl-bottom-right { right:0 !important; } }
 /* the clock is in the exact middle and goes when the buttons reach it */
-@media (max-width:1280px) { #clock { display:none; } }
+@media (max-width:1380px) { #clock { display:none; } }
 
 /* live stream of a station: only the video, at its place on the map */
 .cam-pop { z-index:5; } .cam-pop.off { visibility:hidden; pointer-events:none; }

@@ -356,6 +356,12 @@ onEsc(() => { if (!toolsOpen()) return false; openTools(false); return true; }, 
 // MapLibre zoom n shows the same scale as zoom n + 1 of the 256 px tile maps
 const view = () => { const c = map.getCenter(); return { lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), z: Math.round(map.getZoom() + 1) }; };
 $("googleBtn").addEventListener("click", () => { const p = view(); window.open(`https://www.google.com/maps/@${p.lat},${p.lon},${p.z}z`, "_blank", "noopener"); });
+$("earthBtn").addEventListener("click", () => {
+  // Earth wants the camera distance: height of the visible map in metres, seen with a field of view of 35 degrees.
+  // It counts from sea level: 150 m is the usual ground height in Hungary, the minimum keeps the camera above ground
+  const p = view(), metres = map.getContainer().clientHeight * 78271.517 * Math.cos(+p.lat * Math.PI / 180) / 2 ** map.getZoom();
+  window.open(`https://earth.google.com/web/@${p.lat},${p.lon},150a,${Math.max(400, Math.round(metres / (2 * Math.tan(17.5 * Math.PI / 180))))}d,35y,0h,0t,0r`, "_blank", "noopener");
+});
 $("ormBtn").addEventListener("click", () => { const p = view(); window.open(`https://openrailwaymap.app/#view=${p.z - 1}/${p.lat}/${p.lon}`, "_blank", "noopener"); });
 
 // own loco list (editable in the repository: web/public/data/loks.csv)

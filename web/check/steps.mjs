@@ -176,6 +176,15 @@ export default async function (page, { shot, fail, idle }) {
   if (await seen(".cam-pop")) fail("Esc did not hide the stream");
   if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");
 
+  // Google Earth gets the place and a sensible camera distance
+  const url = await page.evaluate(() => {
+    const open = window.open; let u = "";
+    window.open = /** @type {any} */ (x => { u = String(x); return null; });
+    /** @type {any} */ (document.getElementById("earthBtn")).click(); window.open = open; return u;
+  });
+  const m = url.match(/^https:\/\/earth\.google\.com\/web\/@([\d.]+),([\d.]+),150a,(\d+)d,/);
+  if (!m || +m[3] < 300 || +m[3] > 5e6) fail(`Google Earth link wrong: ${url}`);
+
   // idle: the status says paused, the next mouse move resumes
   await page.evaluate(() => { const tb = /** @type {any} */ (window).__tb; tb.lastActivity = Date.now() - tb.o.idleMs - 1000; tb.setPaused(true); });
   if (!/Paused/.test(await page.locator("#status").innerText())) fail("no paused status when idle");
