@@ -164,21 +164,34 @@ export default async function (page, { shot, fail, idle }) {
   // live stream: nothing from YouTube before the hover; covered until its buttons are gone; kept for the next hover
   const YT = "https://www.youtube-nocookie.com";
   await page.route(YT + "/**", r => r.fulfill({ contentType: "text/html", body:        // test without YouTube
-    '<script>setTimeout(() => parent.postMessage(JSON.stringify({ info: { playerState: 1 } }), "*"), 300)</script>player' }));
+    `<script>let end = 50000, cur = end; const say = playerState => parent.postMessage(JSON.stringify({ info: { playerState, currentTime: cur,
+      progressState: { seekableStart: 0, seekableEnd: end } } }), "*");
+      setTimeout(() => say(1), 300);
+      onmessage = e => { const m = JSON.parse(e.data); if (m.func === "seekTo") { cur = m.args[0]; say(3); setTimeout(() => say(1), 200); } if (m.func === "playVideo") say(1); };
+      setTimeout(() => say(2), 6000);</script>`+ 'player' }));
   if (await page.locator("iframe").count()) fail("stream loaded without a hover");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
   await page.locator(".cam-marker").hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
-  if (await page.locator(".cam-video.ready").count()) fail("stream shown while YouTube still has its buttons on it");
+  if (await page.locator(".cam-video iframe.ready").count()) fail("stream shown while YouTube still has its buttons on it");
   await wait(4000);
-  if (!(await page.locator(".cam-video.ready").count())) fail("stream stays covered");
+  if (!(await page.locator(".cam-video iframe.ready").count())) fail("stream stays covered");
   await page.mouse.move(300, 300); await wait(500);
   if (await seen(".cam-pop")) fail("stream still shown after leaving the icon");
   await page.locator(".cam-marker").hover(); await wait(300);
-  if (!(await seen(".cam-video.ready"))) fail("second hover does not show the stream at once");
+  if (!(await seen(".cam-video iframe.ready"))) fail("second hover does not show the stream at once");
   await page.locator(".cam-marker").click(); await page.mouse.move(300, 300); await wait(500);
   if (!(await seen(".cam-pop"))) fail("a click does not keep the stream open");
+  // a pause (browser in the background) keeps the last picture; going back loads behind the running picture
+  await wait(3000);
+  if (!(await seen(".cam-video iframe.ready"))) fail("a pause covered the stream");
+  if (!(await seen(".cam-video .past"))) fail("no bar to go back in the opened stream");
+  await page.locator('.cam-video [data-d="600"]').click(); await page.locator('.cam-video [data-d="600"]').click(); await wait(1500);
+  if (await page.locator(".cam-video iframe").count() !== 2 || !(await seen(".cam-video iframe.ready"))) fail("the picture did not stay while going back");
+  await wait(4500);
+  if (await page.locator(".cam-video iframe").count() !== 1 || !(await seen(".cam-video iframe.ready"))) fail("the past did not replace the live picture");
+  if (await page.locator(".cam-video .live.on").count() || await page.locator(".cam-video input").inputValue() !== "-1200") fail("bar of the stream does not show the past");
   await page.keyboard.press("Escape"); await wait(200);
   if (await seen(".cam-pop")) fail("Esc did not hide the stream");
   if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");

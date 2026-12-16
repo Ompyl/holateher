@@ -33,10 +33,17 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 /* live stream of a station: only the video, at its place on the map */
 .cam-pop { z-index:5; } .cam-pop.off { visibility:hidden; pointer-events:none; }
 .cam-pop .maplibregl-popup-content { padding:0; overflow:hidden; border-radius:8px; background:#000; }
-.cam-video { position:relative; width:min(400px, calc(100vw - 30px)); aspect-ratio:16/9; cursor:pointer; }
-.cam-video span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
-.cam-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; opacity:0; transition:opacity .4s; }
-.cam-video.ready iframe { opacity:1; }
+.cam-video { width:min(400px, calc(100vw - 30px)); }
+.cam-video .pic { position:relative; aspect-ratio:16/9; cursor:pointer; }
+.cam-video .pic span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+.cam-video.ready .pic span { display:none; }
+.cam-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; opacity:0; }
+.cam-video iframe.ready { opacity:1; }
+.cam-video .past { display:none; padding:6px 8px 8px; background:var(--bg); } .cam-video.pinned .past { display:block; }
+.cam-video .past input { display:block; width:100%; margin:2px 0 6px; accent-color:var(--accent); }
+.cam-video .past div { display:flex; align-items:center; gap:6px; } .cam-video .past b { flex:1; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
+.cam-video .past button { background:var(--hi); border:1px solid var(--line); border-radius:7px; padding:4px 8px; cursor:pointer; white-space:nowrap; }
+.cam-video .past .live.on { background:#4a1c22; border-color:#a33; }
 .cam-marker { width:30px; height:30px; padding:2px; background:none; border:0; cursor:pointer; }
 .cam-marker svg { display:block; width:100%; height:100%; } .cam-marker:hover svg, .cam-marker.on svg { transform:scale(1.15); }
 
