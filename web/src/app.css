@@ -3,8 +3,13 @@
 #detail a, #locos a { color:var(--accent); }
 
 /* header: brand with the status below, clock in the middle, switches and buttons on the right */
-:root { --head:68px; }
-header.panel, #timebar, #trackbar { background:rgba(27,38,43,.68); }
+/* black see-through surfaces on the black map (osmLook "black" in main.js) instead of the blue-grey of the kit */
+:root { --head:68px; --bg:#0e1113; --panel:rgba(8,10,11,.88); --line:#30383c; --hi:#1c2225; }
+header.panel, #timebar, #trackbar { background:rgba(0,0,0,.62); }
+body { background:#000; }
+.maplibregl-ctrl-attrib { background:rgba(0,0,0,.6) !important; }
+.maplibregl-popup-content { background:rgba(8,10,11,.94); }
+.cal.open { background:var(--bg); }
 header { flex-wrap:nowrap; height:calc(var(--head) + env(safe-area-inset-top)); }
 #logo { min-width:0; }
 header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:nowrap; }
@@ -87,7 +92,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 #locos .bar .close { margin-left:auto; font-size:20px; line-height:16px; }
 #locoTable { overflow:auto; flex:1; }
 #locoTable table { border-collapse:collapse; width:100%; font-size:12.5px; }
-#locoTable th { position:sticky; top:0; background:#1b262b; color:var(--muted); font-weight:400; text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); }
+#locoTable th { position:sticky; top:0; background:var(--bg); color:var(--muted); font-weight:400; text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); }
 #locoTable th[data-sort] { cursor:pointer; } #locoTable th.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
 #locoTable td { padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
 #locoTable tr[data-id] { cursor:pointer; } #locoTable tr[data-id]:hover { background:var(--hi); }
@@ -105,7 +110,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
   #clock { display:block; position:static; transform:none; margin-left:auto; font-size:14px; font-weight:500; letter-spacing:0; color:var(--muted); }
   #toolsBtn { display:block; font-size:18px; line-height:20px; padding:5px 11px; }
   #tools { display:none; position:absolute; top:calc(100% + 6px); right:8px; width:240px; margin:0; padding:10px; flex-direction:column; align-items:stretch;
-           background:#1b262b; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+           background:var(--bg); border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   .tools-open #tools { display:flex; }
   #tools button { display:block; padding:9px 12px; text-align:left; }
   #tools .ico { display:flex; align-items:center; gap:9px; } #tools .ico svg { width:20px; height:20px; } #tools .ico span { display:inline; }

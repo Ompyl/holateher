@@ -1,15 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1b262b"/>
-  <!-- rail -->
-  <rect x="6" y="49" width="52" height="3" rx="1.5" fill="#1f8a8a"/>
-  <!-- loco body -->
-  <path d="M12 22h30l10 9v12H12z" fill="#ffd27f"/>
-  <rect x="16" y="26" width="9" height="7" rx="1.5" fill="#1b262b"/>
-  <rect x="29" y="26" width="9" height="7" rx="1.5" fill="#1b262b"/>
-  <path d="M43 26h3l5 5h-8z" fill="#1b262b"/>
-  <rect x="12" y="38" width="40" height="2.5" fill="#e0a93a"/>
-  <!-- wheels -->
-  <circle cx="20" cy="46" r="4" fill="#e6eef0"/>
-  <circle cx="32" cy="46" r="4" fill="#e6eef0"/>
-  <circle cx="44" cy="46" r="4" fill="#e6eef0"/>
+  <!-- freight loco from the front, fills the whole tab icon; light outline for dark tabs -->
+  <g stroke="#e6eef0" stroke-width="2.500" stroke-linejoin="round">
+    <!-- buffers -->
+    <path d="M5 47h12v12H5zM47 47h12v12H47z" fill="#15191b"/>
+    <!-- body -->
+    <path d="M18 3h28c4 0 6.500 2 7.500 6L59 30v18c0 3-2 5-5 5H10c-3 0-5-2-5-5V30L10.500 9C11.500 5 14 3 18 3z" fill="#ff8c1a"/>
+  </g>
+  <!-- windscreen -->
+  <path d="M17.500 13h29c1.500 0 2.500.700 2.900 2.200L52.500 29h-41l3.100-13.800c.400-1.500 1.400-2.200 2.900-2.200z" fill="#101416"/>
+  <path d="M32 13v16" stroke="#ff8c1a" stroke-width="3.500"/>
+  <!-- dark chevron -->
+  <path d="M6.500 35 32 46l25.500-11v7L32 53 6.500 42z" fill="#101416"/>
+  <!-- three headlights -->
+  <circle cx="32" cy="8" r="2.800" fill="#fff"/>
+  <circle cx="15" cy="43" r="5" fill="#fff"/><circle cx="49" cy="43" r="5" fill="#fff"/>
+  <!-- snow plough -->
+  <path d="M17 53h30l-3 8H20z" fill="#101416" stroke="#e6eef0" stroke-width="2" stroke-linejoin="round"/>
 </svg>

@@ -90,7 +90,7 @@ const visible = () => S.vehicles.filter(v => (isOn(v) || v.id === S.sel) && (!S.
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
-  base: "osm", zoomButtons: false, railMute: 0.7, railDetailZoom: 13, viewStore: st,
+  base: "osm", osmLook: "black", zoomButtons: false, railMute: 0.7, railDetailZoom: 13, viewStore: st,
   attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
     '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
 bindMenu(map, { collapsed: true });
