@@ -35,12 +35,13 @@ export function iconLayer(map, o = {}) {
   map.addLayer({ id, type: "symbol", source: id,
     layout: {
       "icon-image": ["get", "img"], "icon-size": zoomed(p0 / BASE_PX, p1 / BASE_PX), "icon-allow-overlap": true,
+      "icon-ignore-placement": true,          // pictures must not push the numbers of their neighbours away
       "symbol-sort-key": ["get", "rank"],
       // a zoom step has to be the outermost expression: labels of items with labelMinZoom > 0 appear from zoom 9
       "text-field": ["step", ["zoom"], ["case", [">", ["get", "labelMinZoom"], 0], "", ["get", "label"]], 9, ["get", "label"]],
       "text-offset": ["interpolate", ["linear"], ["zoom"],
-        6, ["case", [">=", scale, 0.9], ["literal", [0, p0 * 0.047]], ["literal", [0, p0 * 0.036]]],
-        14, ["case", [">=", scale, 0.9], ["literal", [0, p1 * 0.045]], ["literal", [0, p1 * 0.035]]]],
+        6, ["case", [">=", scale, 0.9], ["literal", [0, p0 * 0.034]], ["literal", [0, p0 * 0.027]]],
+        14, ["case", [">=", scale, 0.9], ["literal", [0, p1 * 0.035]], ["literal", [0, p1 * 0.028]]]],
       "text-font": ["Noto Sans Bold"], "text-size": 11.5, "text-anchor": "top", "text-optional": true,
     },
     paint: { "icon-opacity": ["get", "opacity"], "text-opacity": ["get", "opacity"],

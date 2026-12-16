@@ -24,9 +24,10 @@ const api = (/** @type {string} */ p) => getJSON(API + p);
 const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
 const COLORS = { freight: "#ff8c1a", idle: "#e0b84a", passenger: "#4fc3f7", other: "#8a979d" };
+const GLOW = "#2fe6d6", SELECTED = "#ff3b3b";   // glow of the freight trains, circle of the opened vehicle
 // how a group looks on the map; freight trains are always shown, the others have a switch
 const LOOK = {
-  freight: { scale: 1, opacity: 1, rank: 3, ring: COLORS.freight },
+  freight: { scale: 1, opacity: 1, rank: 3, ring: GLOW },
   passenger: { scale: 0.75, opacity: 0.9, rank: 2, labelMinZoom: 9 },
   idle: { scale: 0.8, opacity: 0.5, rank: 1, labelMinZoom: 9 },
   other: { scale: 0.6, opacity: 0.5, rank: 0, labelMinZoom: 9 },
@@ -72,17 +73,17 @@ const visible = () => S.vehicles.filter(v => (S.on[groupOf(v)] || v.id === S.sel
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
-  base: "osm", railOpacity: 0.15, railDetailZoom: 13, viewStore: st,
+  base: "osm", railMute: 0.7, railDetailZoom: 13, viewStore: st,
   attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
     '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
 bindMenu(map, { collapsed: true });
 const vehicles = iconLayer(map, {
-  px: [46, 80],
+  px: [46, 80], accent: SELECTED,
   onClick: key => select(key),
   tooltip: p => tipLines(p.title, p.route, p.sub),
 });
 const bar = new Trackbar({
-  layer: trackLayer(map, { beforeId: vehicles.firstLayer, hm: T.hm }), time: T, store: st,
+  layer: trackLayer(map, { beforeId: vehicles.firstLayer, hm: T.hm, accent: SELECTED }), time: T, store: st,
   fetch: async (id, from, to) => {
     const d = await api(`api/vehicle?id=${id}&from=${from}&to=${to}`);
     if (id === S.sel) { S.info = d.info; renderDetail(); }
