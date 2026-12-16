@@ -154,14 +154,26 @@ export default async function (page, { shot, fail, idle }) {
   if (!(await seen("#detail"))) fail("row click in the loco table did not open the loco");
   await page.keyboard.press("Escape"); await wait(300);
 
-  // live stream: nothing from YouTube before the click, muted, gone after closing
-  if (await page.locator("iframe").count()) fail("stream loaded without a click");
-  await page.route("https://www.youtube-nocookie.com/**", r => r.fulfill({ contentType: "text/html", body: "player" }));   // test without YouTube
-  await page.locator("#camBtn").click();
-  if (!/autoplay=1&mute=1/.test(await page.locator("#cam iframe").getAttribute("src") || "")) fail("stream does not start muted");
-  await wait(500);
-  await page.locator("#map").focus(); await page.keyboard.press("Escape");
-  if (await page.locator("iframe").count()) fail("Esc did not close the stream");
+  // live stream: nothing from YouTube before the hover; covered until its buttons are gone; kept for the next hover
+  const YT = "https://www.youtube-nocookie.com";
+  await page.route(YT + "/**", r => r.fulfill({ contentType: "text/html", body:        // test without YouTube
+    '<script>setTimeout(() => parent.postMessage(JSON.stringify({ info: { playerState: 1 } }), "*"), 300)</script>player' }));
+  if (await page.locator("iframe").count()) fail("stream loaded without a hover");
+  await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
+  await page.locator(".cam-marker").hover(); await wait(1000);
+  const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
+  if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
+  if (await page.locator(".cam-video.ready").count()) fail("stream shown while YouTube still has its buttons on it");
+  await wait(4000);
+  if (!(await page.locator(".cam-video.ready").count())) fail("stream stays covered");
+  await page.mouse.move(300, 300); await wait(500);
+  if (await seen(".cam-pop")) fail("stream still shown after leaving the icon");
+  await page.locator(".cam-marker").hover(); await wait(300);
+  if (!(await seen(".cam-video.ready"))) fail("second hover does not show the stream at once");
+  await page.locator(".cam-marker").click(); await page.mouse.move(300, 300); await wait(500);
+  if (!(await seen(".cam-pop"))) fail("a click does not keep the stream open");
+  await page.keyboard.press("Escape"); await wait(200);
+  if (await seen(".cam-pop")) fail("Esc did not hide the stream");
   if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");
 
   // idle: the status says paused, the next mouse move resumes

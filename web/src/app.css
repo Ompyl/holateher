@@ -30,16 +30,15 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 /* the clock is in the exact middle and goes when the buttons reach it */
 @media (max-width:1280px) { #clock { display:none; } }
 
-/* live stream of a station */
-#cam { position:absolute; z-index:12; right:10px; bottom:100px; width:400px; border-radius:10px; overflow:hidden; }
-#cam[hidden] { display:none; }
-.trackbar-open #cam { bottom:calc(var(--dock-h, 74px) + 48px); }
-#cam .bar { display:flex; align-items:center; gap:10px; padding:6px 10px; }
-#cam .bar a { color:var(--accent); font-size:12px; }
-#cam .close { margin-left:auto; background:none; border:0; color:var(--muted); font-size:22px; line-height:20px; cursor:pointer; padding:0 4px; }
-#cam iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:#000; }
-.cam-marker { width:30px; height:30px; padding:4px; border-radius:50%; background:var(--bg); border:1.5px solid var(--muted); cursor:pointer; }
-.cam-marker:hover { border-color:var(--text); } .cam-marker svg { display:block; width:100%; height:100%; }
+/* live stream of a station: only the video, at its place on the map */
+.cam-pop { z-index:5; } .cam-pop.off { visibility:hidden; pointer-events:none; }
+.cam-pop .maplibregl-popup-content { padding:0; overflow:hidden; border-radius:8px; background:#000; }
+.cam-video { position:relative; width:min(400px, calc(100vw - 30px)); aspect-ratio:16/9; cursor:pointer; }
+.cam-video span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+.cam-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; opacity:0; transition:opacity .4s; }
+.cam-video.ready iframe { opacity:1; }
+.cam-marker { width:30px; height:30px; padding:2px; background:none; border:0; cursor:pointer; filter:drop-shadow(0 0 2px #1b262b) drop-shadow(0 0 2px #1b262b); }
+.cam-marker svg { display:block; width:100%; height:100%; } .cam-marker:hover svg, .cam-marker.on svg { transform:scale(1.15); }
 
 #locos { position:absolute; z-index:14; top:calc(var(--head) + 4px); left:10px; right:10px; bottom:74px; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
 #locos[hidden] { display:none; }
@@ -80,5 +79,4 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
   #detail .title { font-size:15px; }
   #detail .route { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #detail .kv { display:none; }
-  #cam { left:8px; right:8px; width:auto; bottom:150px; }
 }
