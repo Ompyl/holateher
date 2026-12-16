@@ -124,6 +124,13 @@ export default async function (page, { shot, fail, idle }) {
     }
     return "";
   });
+  // moving ones too: some have no stored point at exactly that moment
+  const hidden = await page.evaluate(async () => {
+    const w = /** @type {any} */ (window), at = w.__S.ts, bad = [];
+    for (const v of w.__S.vehicles.filter(x => x.moving).slice(0, 25)) { await w.__bar.open(v.id, { at }); if (!w.__bar.others || w.__bar.live) bad.push(v.id); }
+    return bad;
+  });
+  if (hidden.length) fail(`opened in the past, these hid the other vehicles: ${hidden.join(" ")}`);
   if (still) fail(`standing vehicle not opened at the past moment (${still})`);
   await page.keyboard.press("l"); await wait(1200);
   if (/[#&]t=/.test(page.url())) fail("t= still in the URL after going live from a vehicle");

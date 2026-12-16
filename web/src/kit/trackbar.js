@@ -228,7 +228,7 @@ export class Trackbar {
       return;
     }
     let i = pts.length - 1;
-    if (at != null) { i = this.t.times.findIndex(t => t >= at); if (i < 0) i = pts.length - 1; }
+    if (at != null) { i = this.t.times.findIndex(t => t > at); i = i < 0 ? pts.length - 1 : Math.max(0, i - 1); }   // last point up to then
     this.to(i, this.playing || at != null);   // a given moment is never live, even when the track ends there
   }
 
@@ -242,7 +242,8 @@ export class Trackbar {
     const T = this.o.time, u = this.ui, t = this.t, p = this.points[i];
     u.slider.value = String(i);
     this.setLive(!this.day && !playing && i === n - 1 && (this.o.online?.(this.key) ?? true));
-    const own = this.live || (!this.playing && this.o.moment?.() === p[0]);
+    // the feed can repeat an old position for a moment: then the track has no point at exactly that time, the last one counts
+    const m = this.o.moment?.(), own = this.live || (!this.playing && m != null && p[0] <= m && !(this.points[i + 1]?.[0] <= m));
     this.o.layer.marker(own ? null : t.coords[i]);   // else the vehicle itself is on the map
     this.setOthers(own);
     this.o.layer.cursor(i === n - 1 ? Infinity : i);
