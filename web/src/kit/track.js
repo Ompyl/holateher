@@ -112,10 +112,19 @@ function chevron() {
  * @param {{id?: string, beforeId?: string, hm: (ts: number) => string, accent?: string}} o  hm: time text for the stop labels
  */
 export function trackLayer(map, o) {
-  const id = o.id || "track", accent = o.accent || "#1f8a8a", offset = 2;   // offset: right of the direction, out and back side by side
+  const id = o.id || "track", accent = o.accent || "#1f8a8a", off = 2;   // off: right of the direction, out and back side by side
   const img = `${id}-marker`;
   /** @returns {any} */
   const zoomW = (a, b) => ["interpolate", ["linear"], ["zoom"], 6, a, 14, b];
+  /**
+   * Like zoomW(a, b) from zoom 9 on; further out the way shrinks with the map (half the width per zoom level), down to
+   * a quarter at zoom 7, so that it stays visible in the overview.
+   * @param {number} a @param {number} b @returns {any}
+   */
+  const mapW = (a, b) => {
+    const w9 = a + (b - a) * 3 / 8;
+    return ["interpolate", ["linear"], ["zoom"], ...[7, 7.5, 8, 8.5, 9].flatMap(z => [z, w9 * 2 ** (z - 9)]), 14, b];
+  };
   if (!map.hasImage("rm-chevron")) map.addImage("rm-chevron", chevron(), { pixelRatio: 2 });
   map.addImage(img, locoSymbol(), { pixelRatio: 2 });
   map.addSource(id, { type: "geojson", data: EMPTY });
@@ -123,18 +132,19 @@ export function trackLayer(map, o) {
     clusterProperties: { min: ["+", ["get", "min"]] } });
   map.addSource(`${id}-cursor`, { type: "geojson", data: EMPTY });
   const add = (/** @type {any} */ l) => map.addLayer(l, o.beforeId);
+  const offset = mapW(off, off);
   const round = { "line-join": "round", "line-cap": "round" }, solid = ["!", ["get", "gap"]];
   add({ id: `${id}-gap`, type: "line", source: id, filter: ["get", "gap"],
-    paint: { "line-color": "#dfe7ea", "line-width": 2.2, "line-dasharray": [1.5, 2], "line-offset": offset } });
+    paint: { "line-color": "#dfe7ea", "line-width": mapW(2.2, 2.2), "line-dasharray": [1.5, 2], "line-offset": offset } });
   add({ id: `${id}-casing`, type: "line", source: id, layout: round, filter: solid,
-    paint: { "line-color": "#0d1418", "line-width": zoomW(5.5, 9.5), "line-offset": offset } });
+    paint: { "line-color": "#0d1418", "line-width": mapW(5.5, 9.5), "line-offset": offset } });
   add({ id: `${id}-line`, type: "line", source: id, layout: round, filter: solid,
-    paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": zoomW(3.5, 7), "line-offset": offset } });
+    paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": mapW(3.5, 7), "line-offset": offset } });
   // the part after the slider: flat line ends, round ones would overlap and show as beads when translucent
   add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round" }, filter: solid,
-    paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": zoomW(2.5, 5), "line-offset": offset, "line-opacity": 0 } });
+    paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": mapW(2.5, 5), "line-offset": offset, "line-opacity": 0 } });
   add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, [">", ["get", "kmh"], 5]],
-    layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "rm-chevron", "icon-size": zoomW(0.6, 1),
+    layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "rm-chevron", "icon-size": mapW(0.6, 1),
               "icon-allow-overlap": true, "icon-rotation-alignment": "map" } });
   // stop: purple disc (size = duration) with a dark centre; hidden in the overview
   const radius = ["interpolate", ["linear"], ["get", "min"], 2, 6, 30, 10, 180, 16, 720, 20];
