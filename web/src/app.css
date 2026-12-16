@@ -30,6 +30,31 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 /* the clock is in the exact middle and goes when the buttons reach it */
 @media (max-width:1380px) { #clock { display:none; } }
 
+/* bottom bar: always the same height; with a vehicle open everything is in one line, Live and the day stay where they were,
+   the trains of the loco float above it */
+:root { --bar:46px; }
+#timebar, #trackbar { height:calc(var(--bar) + env(safe-area-inset-bottom)); }
+#trackbar .runs { position:absolute; left:8px; bottom:100%; max-width:calc(100% - 520px); margin:0 0 6px; padding:2px 4px; }
+.trackbar-open #side { bottom:calc(var(--dock-h, 46px) + 44px); }
+@media (min-width:761px) {
+  #trackbar:not([hidden]) { display:flex; align-items:center; gap:8px; }
+  #trackbar .row { display:contents; }
+  #trackbar .live { order:1; } #trackbar .grp { order:2; } #trackbar .play { order:3; width:36px; height:29px; font-size:13px; } #trackbar .speed { order:4; }
+  #trackbar .seg { order:5; } #trackbar .fit { order:6; } #trackbar .slider { order:7; } #trackbar .info { order:8; flex-wrap:nowrap; white-space:nowrap; }
+  #trackbar .info .now { min-width:112px; text-align:right; font-variant-numeric:tabular-nums; }      /* the slider keeps its width */
+  #trackbar .time { order:9; display:flex; flex-direction:row-reverse; align-items:baseline; justify-content:flex-start; gap:5px; min-width:118px; font-size:14px; font-weight:400; }
+  #trackbar .time small { display:inline; font-size:14px; color:inherit; }
+  #trackbar .daybtn { min-width:104px; }
+}
+@media (min-width:761px) and (max-width:1320px) { #trackbar .fit, #trackbar .info .sum { display:none; } #trackbar .seg button { padding:4px 7px; } }
+@media (min-width:761px) and (max-width:960px) { #trackbar .info, #trackbar .seg [data-n="14"], #trackbar .seg [data-n="7"] { display:none; } }
+@media (max-width:760px) {
+  :root { --bar:110px; }
+  #timebar { align-content:space-between; }
+  #trackbar { padding-top:6px; padding-bottom:calc(6px + env(safe-area-inset-bottom)); }
+  #trackbar .play { height:32px; } #trackbar .row + .row { margin-top:4px; row-gap:3px; } #trackbar .seg button { padding:3px 4px; }
+}
+
 /* live stream of a station: only the video, at its place on the map */
 .cam-pop { z-index:5; } .cam-pop.off { visibility:hidden; pointer-events:none; }
 .cam-pop .maplibregl-popup-content { padding:0; overflow:hidden; border-radius:8px; background:#000; }

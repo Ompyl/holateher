@@ -56,6 +56,13 @@ export default async function (page, { shot, fail, idle }) {
   await open();
   if (!(await seen("#detail"))) fail("panel did not open after a list click");
   if (!(await seen("#trackbar")) || await seen("#timebar")) fail("the vehicle's time bar did not replace the global one");
+  const heights = () => page.evaluate(() => {
+    const h = (/** @type {string} */ id) => Math.round(document.getElementById(id)?.getBoundingClientRect().height || 0);
+    const track = h("trackbar"); document.body.classList.remove("trackbar-open"); const time = h("timebar"); document.body.classList.add("trackbar-open");
+    return [track, time];
+  });
+  const [ht, hg] = await heights();
+  if (!ht || ht !== hg) fail(`bottom bar changes its height: ${hg} px, with a vehicle ${ht} px`);
   if (!(await page.locator('#trackbar .seg [data-n="1"].on').count())) fail("does not start with 24 h");
   if (!(await page.locator("#trackbar .live.on").count())) fail("vehicle not live at first");
   if (!/[#&]loco=\d{12}/.test(page.url())) fail("no loco= in the URL");
@@ -239,6 +246,8 @@ export default async function (page, { shot, fail, idle }) {
   await open();
   if (await page.locator("#side.open").count()) fail("list stayed open after picking a train on the phone");
   if (!(await seen("#detail")) || !(await seen("#trackbar"))) fail("vehicle did not open on the phone");
+  const [pt, pg] = await heights();
+  if (!pt || pt !== pg) fail(`bottom bar changes its height on the phone: ${pg} px, with a vehicle ${pt} px`);
   await wide("vehicle view");
   await shot("10-phone-loco");
   await page.setViewportSize({ width: 1400, height: 900 });
