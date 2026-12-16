@@ -24,6 +24,9 @@ export const shortNo = n => isEvn(n) ? n.slice(5, 8) + " " + n.slice(8, 11) : St
 /** locos only (no multiple units): 91 electric, 92 diesel, 97/98 shunters  @param {string} n */
 export const isLoco = n => /^(91|92|97|98|90)/.test(n);
 
+/** diesel locos: 92 main line, 98 shunters (97 = electric shunters, 95 = diesel multiple units)  @param {string} n */
+export const isDiesel = n => /^(92|98)/.test(n);
+
 /** @param {string} evn */
 export const photosUrl = evn => "https://www.bahnbilder.de/name/galerie/kategorie/suchen/suchbegriff/" +
   encodeURIComponent(shortNo(evn)).replace(/%20/g, "+") + ".html";

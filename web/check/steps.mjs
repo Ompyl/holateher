@@ -17,6 +17,19 @@ export default async function (page, { shot, fail, idle }) {
   if (!/\d+ freight train/.test(await page.locator("#status").innerText())) fail("number of freight trains missing");
   if (!/^\d\d:\d\d:\d\d$/.test(await page.locator("#clock").innerText())) fail("clock missing");
 
+  // header: status below the logo; diesel locos have an exhaust cloud, electric ones do not
+  const box = async sel => /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator(sel).boundingBox());
+  const b = await box("#brand"), s = await box("#status");
+  if (s.y < b.y + b.height - 2 || Math.abs(s.x - b.x) > 4) fail("status is not below the logo");
+  const wrong = await page.evaluate(() => /** @type {any} */ (window).__map.getSource("vehicles").serialize().data.features
+    .filter(f => /^9[28]/.test(f.properties.key) !== f.properties.smoke >= 0).length);
+  if (wrong) fail(`${wrong} vehicles with a wrong exhaust cloud`);
+
+  // the clouds move: the image data changes
+  const frame = () => page.evaluate(() => /** @type {any} */ (window).__map.getImage("rm-smoke-0").data.data.reduce((n, x, i) => (n * 31 + x + i) % 1e9, 7));
+  const f0 = await frame(); await wait(400);
+  if (await frame() === f0) fail("exhaust clouds do not move");
+
   // a click on a picture opens the vehicle (not only the list)
   const at = await page.evaluate(() => {
     const w = /** @type {any} */ (window), v = w.__S.vehicles.find(x => x.kind === "freight");
@@ -32,6 +45,14 @@ export default async function (page, { shot, fail, idle }) {
   // list -> vehicle: panel, own time bar with 24 h, track on the map
   await page.locator("#menuBtn").click();
   if (!(await page.locator("#list .row").count())) return fail("list is empty");
+  // transfer runs around Záhony: only listed with their switch
+  const shuttles = () => page.locator("#list .row").filter({ hasText: /(Záhony|Fényeslitke|Eperjeske|Mándok)\S*( \S+)? → (Csop|Záhony-R|Fényeslitke|Eperjeske)/ }).count();
+  if (await shuttles()) fail("Záhony–Csop shuttles in the list");
+  const rows0 = await page.locator("#list .row").count();
+  await page.locator('#moreChips .chip[data-key="shuttle"]').click(); await wait(300);
+  const listed = await page.locator("#list .row").count() - rows0;
+  console.log(`Záhony–Csop locos listed with the switch: ${listed}`);
+  await page.locator('#moreChips .chip[data-key="shuttle"]').click(); await wait(300);
   await open();
   if (!(await seen("#detail"))) fail("panel did not open after a list click");
   if (!(await seen("#trackbar")) || await seen("#timebar")) fail("the vehicle's time bar did not replace the global one");

@@ -13,7 +13,7 @@ import { iconLayer } from "./kit/icons.js";
 import { trackLayer, speedLegend } from "./kit/track.js";
 import { Trackbar } from "./kit/trackbar.js";
 import { initDebug } from "./kit/debug.js";
-import { fmtEvn, shortNo, kindOf, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
+import { fmtEvn, shortNo, kindOf, isDiesel, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
 
 const cfg = __APP__;
 const T = timeIn(cfg.timezone);
@@ -23,13 +23,14 @@ const API = location.hostname.endsWith("github.io") ? "https://spi.tail1bef37.ts
 const api = (/** @type {string} */ p) => getJSON(API + p);
 const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
-const COLORS = { freight: "#ff8c1a", idle: "#e0b84a", passenger: "#4fc3f7", other: "#8a979d" };
+const COLORS = { freight: "#ff8c1a", idle: "#e0b84a", passenger: "#4fc3f7", shuttle: "#a89a78", other: "#8a979d" };
 const GLOW = "#2fe6d6", SELECTED = "#ff3b3b";   // glow of the freight trains, circle of the opened vehicle
 // how a group looks on the map; freight trains are always shown, the others have a switch
 const LOOK = {
   freight: { scale: 1, opacity: 1, rank: 3, ring: GLOW },
   passenger: { scale: 0.75, opacity: 0.9, rank: 2, labelMinZoom: 9 },
   idle: { scale: 0.8, opacity: 0.5, rank: 1, labelMinZoom: 9 },
+  shuttle: { scale: 0.65, opacity: 0.5, rank: 1, labelMinZoom: 10 },
   other: { scale: 0.6, opacity: 0.5, rank: 0, labelMinZoom: 9 },
 };
 const SWITCHES = [
@@ -37,6 +38,9 @@ const SWITCHES = [
   { key: "passenger", label: "Passenger trains", title: "Passenger trains (smaller, behind the freight trains)", def: false },
   { key: "other", label: "Other vehicles", title: "Everything else with GPS: no train, never seen on a freight train", def: false },
 ];
+// Transfer runs between the yards at the Ukrainian border (both ends there): small on the map, not in the lists
+const BORDER = /^(Záhony|Csop|Fényeslitke|Eperjeske|Mándok|Tuzsér|Komoró|Tiszabezdéd)/;
+const SHUTTLE = { key: "shuttle", label: "Záhony–Csop", title: "List the locos that only run between the yards around Záhony and Csop" };
 
 setBrand(cfg.brand || cfg.name, cfg.title);
 
@@ -49,16 +53,26 @@ const S = {
   freightN: 0, live: true, paused: false, error: /** @type {string|null} */ (null),
   sel: param("loco"),
   info: /** @type {any} */ (null),                           // api/vehicle info of the selected vehicle
-  on: /** @type {Record<string, boolean>} */ ({ freight: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])) }),
+  on: /** @type {Record<string, boolean>} */ ({ freight: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])),
+    shuttle: st.get("show-shuttle", false) }),
   q: "",
   freightIds: /** @type {Set<string>} */ (new Set()),       // ran a freight train (server) or in loks.csv
   locos: /** @type {any[]} */ ([]),                          // api/locos
+  lastFreight: /** @type {Map<string, any>} */ (new Map()),  // the same by EVN
   own: /** @type {Map<string, Record<string, string>>} */ (new Map()),  // loks.csv by EVN
   types: /** @type {{series: Record<string, {model: string|null, icon: number|null}>, evn: Record<string, number>}} */ ({ series: {}, evn: {} }),
 };
 
-/** group of a vehicle: freight train, passenger train, freight loco without a train, other  @param {any} v */
-const groupOf = v => v.kind === "freight" ? "freight" : v.kind === "passenger" ? "passenger" : S.freightIds.has(v.id) ? "idle" : "other";
+/** @param {string|null|undefined} a @param {string|null|undefined} b */
+const isShuttle = (a, b) => BORDER.test(a || "") && BORDER.test(b || "");
+/** last freight train of a loco was a transfer run at the border  @param {string} id */
+const lastWasShuttle = id => {
+  const l = S.lastFreight.get(id);
+  return l ? isShuttle(l.freightOrigin, l.freightDest) : isShuttle(.../** @type {[string, string]} */ ((S.own.get(id)?.letzte_strecke || "").split(" → ")));
+};
+/** group of a vehicle: freight train, passenger train, border shuttle, freight loco without a train, other  @param {any} v */
+const groupOf = v => v.kind === "freight" ? (isShuttle(v.origin, v.dest) ? "shuttle" : "freight") : v.kind === "passenger" ? "passenger" :
+  !S.freightIds.has(v.id) ? "other" : lastWasShuttle(v.id) ? "shuttle" : "idle";
 /** model name by series (first 8 digits), own list first  @param {string} id */
 const modelOf = id => S.own.get(id)?.loktyp || S.types.series[id.slice(0, 8)]?.model || kindOf(id);
 /** picture: special livery of this vehicle > its series > none  @param {string} id */
@@ -69,7 +83,9 @@ const routeOf = v => v.origin || v.dest ? `${v.origin || "?"} → ${v.dest || "?
 const titleOf = v => v.number ? `${v.type === "T" ? "Freight" : v.type === "S" ? "Passenger" : "Train"} ${v.number}` : "No train";
 /** @param {any} v */
 const searchText = v => `${v.number || ""} ${v.id} ${fmtEvn(v.id)} ${shortNo(v.id)} ${v.origin || ""} ${v.dest || ""} ${S.own.get(v.id)?.beschreibung || ""} ${modelOf(v.id)}`.toLowerCase();
-const visible = () => S.vehicles.filter(v => (S.on[groupOf(v)] || v.id === S.sel) && (!S.q || searchText(v).includes(S.q)));
+/** on the map (border shuttles: with a train always, without one like the idle locos)  @param {any} v */
+const isOn = v => { const g = groupOf(v); return g === "shuttle" ? v.kind === "freight" || S.on.idle || S.on.shuttle : S.on[g]; };
+const visible = () => S.vehicles.filter(v => (isOn(v) || v.id === S.sel) && (!S.q || searchText(v).includes(S.q)));
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
@@ -116,7 +132,7 @@ const list = sideList({
   empty: "Nothing here – switch on more vehicles above.",
 });
 /** list order: freight trains, idle freight locos, passenger, other; inside by number */
-const ORDER = { freight: 0, idle: 1, passenger: 2, other: 3 };
+const ORDER = { freight: 0, idle: 1, passenger: 2, shuttle: 3, other: 4 };
 const listSort = (/** @type {any} */ a, /** @type {any} */ b) => ORDER[groupOf(a)] - ORDER[groupOf(b)] ||
   (+(a.number || 1e9) - +(b.number || 1e9)) || a.id.localeCompare(b.id);
 
@@ -175,6 +191,7 @@ function renderDetail() {
       <b>Type</b><span>${esc(modelOf(id) || "–")}</span>
       ${v ? `<b>Status</b><span>${v.moving ? "moving" : "standing"}${v.delay != null ? ` · <span class="${delayCls(v.delay)}">${fmtDelay(v.delay)}</span>` : ""}</span>` : ""}
       ${v?.type === "T" ? "" : last}
+      ${(now && groupOf(now) === "shuttle") || (!now && lastWasShuttle(id)) ? `<b>Group</b><span class="muted">Záhony–Csop shuttle</span>` : ""}
       ${own?.beschreibung || own?.notiz ? `<b>Note</b><span>${esc([own.beschreibung, own.notiz].filter(Boolean).join(" · "))}</span>` : ""}
       <b>Photos</b><span><a href="${photosUrl(id)}" target="_blank" rel="noopener">bahnbilder.de ↗</a></span></div>
     ${speedLegend()}`;
@@ -193,7 +210,7 @@ function locoRows() {
   return [...ids].map(id => {
     const l = byId.get(id), o = S.own.get(id), v = nowById.get(id);
     const lastTs = l?.freightTs || (o?.zuletzt_gueterzug ? T.midnight(o.zuletzt_gueterzug) + 43200 : 0);
-    return { id, l, o, v, lastTs,
+    return { id, l, o, v, lastTs, shuttle: v ? groupOf(v) === "shuttle" : lastWasShuttle(id),
       type: modelOf(id), desc: o?.beschreibung || "",
       train: l?.freightNumber || o?.letzter_gueterzug || "",
       route: l ? [l.freightOrigin, l.freightDest].filter(Boolean).join(" → ") : o?.letzte_strecke || "",
@@ -204,7 +221,8 @@ function locoRows() {
 function renderLocos() {
   if (locoPanel.hidden) return;
   const f = (/** @type {HTMLInputElement} */ ($("locoFilter")).value || "").toLowerCase();
-  let rows = locoRows().filter(r => !f || `${r.id} ${fmtEvn(r.id)} ${r.type} ${r.desc} ${r.train} ${r.route} ${r.now}`.toLowerCase().includes(f));
+  const all = locoRows(), hide = !f && !S.on.shuttle;      // a search finds the border shuttles too
+  let rows = all.filter(r => !(hide && r.shuttle) && (!f || `${r.id} ${fmtEvn(r.id)} ${r.type} ${r.desc} ${r.train} ${r.route} ${r.now}`.toLowerCase().includes(f)));
   const cmp = { last: (a, b) => b.lastTs - a.lastTs, evn: (a, b) => a.id.localeCompare(b.id), runs: (a, b) => b.runs - a.runs,
     type: (a, b) => a.type.localeCompare(b.type) || b.lastTs - a.lastTs }[locoSort] || (() => 0);
   rows = rows.sort(cmp);
@@ -215,7 +233,8 @@ function renderLocos() {
     <td>${esc(r.train)} <span class="muted">${esc(r.route)}</span></td>
     <td class="nowrap muted">${r.l?.freightTs ? T.dayHm(r.lastTs) : r.lastTs ? T.dayLabel(T.isoDay(r.lastTs)) : ""}</td><td>${r.runs || ""}</td>
     <td class="${r.v ? (r.v.kind === "freight" ? "fr" : "") : "muted"}">${esc(r.now)}</td></tr>`).join("")}</table>`;
-  $("locoCount").textContent = `${rows.length} locos`;
+  const hidden = hide ? all.filter(r => r.shuttle).length : 0;
+  $("locoCount").textContent = `${rows.length} locos${hidden ? ` · ${hidden} Záhony–Csop hidden` : ""}`;
 }
 /** @param {boolean} [show] */
 function toggleLocos(show = locoPanel.hidden === true) {
@@ -251,6 +270,7 @@ async function refreshLocos() {
   locosAt = Date.now();
   try {
     S.locos = (await api("api/locos")).locos;
+    S.lastFreight = new Map(S.locos.map(l => [l.id, l]));
     S.freightIds = new Set([...S.locos.map(l => l.id), ...S.own.keys()]);
     render(); renderLocos();
   } catch (e) { console.warn("locos not loaded", e); locosAt = 0; }
@@ -261,22 +281,22 @@ function render() {
   const vis = visible();
   vehicles.set(vis.map(v => {
     const g = groupOf(v), own = S.own.get(v.id), look = LOOK[g];
-    return { key: v.id, lat: v.lat, lon: v.lon, img: imgOf(v.id), label: v.number || shortNo(v.id), ...look,
+    return { key: v.id, lat: v.lat, lon: v.lon, img: imgOf(v.id), label: v.number || shortNo(v.id), smoke: isDiesel(v.id), ...look,
       ...(v.id === S.sel ? { opacity: 1, scale: Math.max(look.scale, 0.8) } : {}),
       props: { title: v.number ? titleOf(v) : shortNo(v.id), route: routeOf(v),
         sub: [modelOf(v.id), own?.beschreibung, v.delay != null ? fmtDelay(v.delay) : "", v.moving ? "moving" : "standing"].filter(Boolean).join(" · ") } };
   }));
   vehicles.select(S.sel);
-  list.render(vis.slice().sort(listSort));
+  list.render(vis.filter(v => S.on.shuttle || S.q || groupOf(v) !== "shuttle").sort(listSort));
   list.select(S.sel);
   /** @type {Record<string, number>} */
   const counts = {};
   for (const v of S.vehicles) counts[groupOf(v)] = (counts[groupOf(v)] || 0) + 1;
   S.freightN = counts.freight || 0;
-  const chips = SWITCHES.map(g => ({ key: g.key, label: `${g.label} ${counts[g.key] || 0}`, on: S.on[g.key], title: g.title }));
-  const toggle = (/** @type {string} */ k) => { S.on[k] = !S.on[k]; st.set("show-" + k, S.on[k]); render(); };
-  renderChips($("chips"), chips.filter(c => c.key !== "other"), toggle);
-  renderChips($("moreChips"), chips.filter(c => c.key === "other"), toggle);
+  const chips = [...SWITCHES, SHUTTLE].map(g => ({ key: g.key, label: `${g.label} ${counts[g.key] || 0}`, on: S.on[g.key], title: g.title }));
+  const toggle = (/** @type {string} */ k) => { S.on[k] = !S.on[k]; st.set("show-" + k, S.on[k]); render(); renderLocos(); };
+  renderChips($("chips"), chips.filter(c => c.key === "idle" || c.key === "passenger"), toggle);
+  renderChips($("moreChips"), chips.filter(c => c.key === "shuttle" || c.key === "other"), toggle);
   renderStatus();
 }
 function renderStatus() {
@@ -305,7 +325,7 @@ const tb = new Timebar({
   snapshots: (from, to) => api(`api/snapshots?from=${from}&to=${to}`),
   heartbeat: { url: API + "api/heartbeat", onPoll: p => { S.poll = p; renderStatus(); } },
   onError: e => { S.error = e.message; renderStatus(); },
-  onIdle: paused => { S.paused = paused; renderStatus(); },
+  onIdle: paused => { S.paused = paused; vehicles.animate(!paused); renderStatus(); },
   onEscape: () => detail.close(),
 });
 setInterval(() => { if (S.live && !S.paused) renderStatus(); }, 5000);
