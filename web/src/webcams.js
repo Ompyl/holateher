@@ -1,9 +1,14 @@
 // Live streams of stations: an icon on the map; hovering it shows the video right there, a click (or the header button) keeps
-// it open with a small bar to go back in time (YouTube keeps the last 12 hours). Nothing is loaded from YouTube before that.
+// it open. A slider goes back in time (YouTube keeps the last 12 hours). Nothing is loaded from YouTube before that.
 //
 // Only the picture is wanted: the player gets no pointer events (no buttons on hover), and as YouTube shows its title and
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
 // second player behind the first one, which goes on until the new picture is clean: no black, no buttons.
+//
+// Page in the background (other tab, minimised, covered): YouTube stops a muted video at once and shows its buttons when it
+// goes on. So the sound is off by volume 0 instead of mute (allowed after the first click on the page), which keeps it running;
+// after a few seconds, or at once if still muted, we pause it ourselves: the last picture stays clean and is kept until a
+// new player behind it is ready.
 import { $, esc, onEsc } from "./kit/util.js";
 import { maplibregl } from "./kit/basemap.js";
 
@@ -19,8 +24,9 @@ const YT = "https://www.youtube-nocookie.com";
 const BUTTONS_GONE_MS = 4000;
 const KEEP_MS = 60000;                          // hidden: goes on for a while, the next hover shows it at once
 const LEAVE_MS = 250, LEAVE_WINDOW_MS = 5000;   // mouse left the video / left the whole page (other window, other tab)
+const BACKGROUND_MS = 5000;                     // page in the background: plays on for so long
 const FAIL_MS = 20000;                          // a jump that shows nothing by then is given up
-const WINDOW_S = 12 * 3600 - 300;               // how far back (a little less than YouTube keeps)
+const WINDOW_S = 12 * 3600;                     // how far back, as on YouTube
 const ICON = $("camBtn").querySelector("svg")?.outerHTML || "";
 
 /**
@@ -43,13 +49,19 @@ function player(box, cam, ago, onClean) {
     Object.assign(info, d);
     if (!jumped && info.playerState === 1 && info.progressState?.seekableEnd) {
       jumped = true; info.playerState = null;
-      cmd("seekTo", info.progressState.seekableEnd - ago, true);
+      // the oldest minute is about to be dropped: stay a little behind it
+      cmd("seekTo", Math.max(info.progressState.seekableEnd - ago, (info.progressState.seekableStart || 0) + 60), true);
       return;
     }
     if (clean || !jumped || d.playerState == null) return;
     clearTimeout(timer);
-    if (d.playerState === 1) timer = window.setTimeout(() => { clean = true; f.classList.add("ready"); onClean(); }, BUTTONS_GONE_MS);
+    if (d.playerState === 1) timer = window.setTimeout(() => { clean = true; f.classList.add("ready"); silent(); onClean(); }, BUTTONS_GONE_MS);
   };
+  /** volume 0 instead of mute, see top; without a click on the page before, the browser would stop the video */
+  function silent() {
+    if (!clean || info.muted === false || !navigator.userActivation?.hasBeenActive) return;
+    cmd("setVolume", 0); cmd("unMute"); cmd("setVolume", 0);
+  }
   addEventListener("message", onMsg);
   f.addEventListener("load", () => post({ event: "listening", id: 1 }));     // asks for state messages
   f.src = `${YT}/embed/${cam.video}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&playsinline=1&rel=0&enablejsapi=1` +
@@ -57,8 +69,9 @@ function player(box, cam, ago, onClean) {
   box.prepend(f);       // behind the one that is shown
   return {
     ago, info,
-    /** the browser may have stopped it in a background tab; the last picture stays until it goes on */
-    resume() { if (info.playerState !== 1) cmd("playVideo"); },
+    silent,
+    pause() { cmd("pauseVideo"); },
+    play() { cmd("playVideo"); },
     remove() { clearTimeout(timer); removeEventListener("message", onMsg); f.remove(); },
   };
 }
@@ -74,26 +87,24 @@ function icon(label) {
 export function initWebcams(map) {
   const btn = $("camBtn");
   const cams = CAMS.map(cam => {
-    let pinned = false, shown = false, leave = 0, stop = 0, wait = 0, fail = 0;
+    let pinned = false, shown = false, leave = 0, stop = 0, wait = 0, fail = 0, background = 0;
+    let frozen = false;                                            // cur only shows its last picture
     let ago = 0;                                                   // wanted position, seconds back
     let cur = /** @type {ReturnType<typeof player>|null} */ (null), next = /** @type {typeof cur} */ (null);
     const el = document.createElement("div");
     el.className = "cam-video";
     el.innerHTML = `<div class="pic" title="${esc(cam.name)}: open the stream on YouTube"><span>Live stream starts…</span></div>
-      <div class="past"><input type="range" min="${-WINDOW_S}" max="0" step="30" value="0" aria-label="Go back in the stream">
-        <div><button type="button" data-d="600" title="10 minutes back">−10 min</button><button type="button" data-d="60" title="1 minute back">−1 min</button>
-          <b></b><button type="button" data-d="-60" title="1 minute forward">+1 min</button><button type="button" class="live" title="Back to live">Live</button></div></div>`;
-    const pic = /** @type {HTMLElement} */ (el.querySelector(".pic")), past = /** @type {HTMLElement} */ (el.querySelector(".past"));
+      <div class="past"><input type="range" min="${-WINDOW_S}" max="0" step="60" value="0" aria-label="Go back in the stream, up to 12 hours"><b></b></div>`;
+    const pic = /** @type {HTMLElement} */ (el.querySelector(".pic"));
     const slider = /** @type {HTMLInputElement} */ (el.querySelector("input")), label = /** @type {HTMLElement} */ (el.querySelector("b"));
-    const live = /** @type {HTMLElement} */ (el.querySelector(".live"));
     const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 16, maxWidth: "none", className: "cam-pop" })
       .setLngLat([cam.lon, cam.lat]).setDOMContent(el);
 
     const clock = (/** @type {number} */ ms) => new Date(ms).toLocaleTimeString("en-GB", { timeZone: cam.timezone, hour: "2-digit", minute: "2-digit" });
     function renderBar() {
       slider.value = String(-ago);
-      live.classList.toggle("on", !ago);
-      label.textContent = clock(Date.now() - ago * 1000) + (next && cur ? " …" : "");
+      label.textContent = (ago ? clock(Date.now() - ago * 1000) : "Live") + (next && cur && cur.ago !== ago ? " …" : "");
+      label.classList.toggle("on", !ago);
     }
     /** load the wanted position behind the running picture */
     function load() {
@@ -102,27 +113,45 @@ export function initWebcams(map) {
       const p = next = player(pic, cam, ago, () => {
         if (next !== p) return;
         clearTimeout(fail);
-        cur?.remove(); cur = p; next = null;
+        cur?.remove(); cur = p; next = null; frozen = false;
         el.classList.add("ready"); renderBar();
       });
       fail = window.setTimeout(() => {
         if (next !== p || !cur) return;       // the very first start may take as long as it needs
         p.remove(); next = null; ago = cur.ago; renderBar();
+        if (frozen) { frozen = false; cur.play(); }
       }, FAIL_MS);
       renderBar();
+    }
+    function onVisibility() {
+      clearTimeout(background);
+      if (document.hidden) {
+        if (!cur || frozen) return;
+        const freeze = () => { frozen = true; cur?.pause(); };
+        if (cur.info.muted === false) background = window.setTimeout(freeze, BACKGROUND_MS); else freeze();
+      } else if (cur && frozen) load();
     }
     /** @param {number} s seconds back */
     function go(s) {
       ago = Math.max(0, Math.min(WINDOW_S, Math.round(s)));
-      if (ago < 30) ago = 0;
       renderBar();
       clearTimeout(wait);
       wait = window.setTimeout(load, 400);    // several clicks = one jump
     }
     function unload() {
-      for (const t of [wait, fail, stop]) clearTimeout(t);
-      cur?.remove(); next?.remove(); cur = next = null; ago = 0;
+      for (const t of [wait, fail, stop, background]) clearTimeout(t);
+      cur?.remove(); next?.remove(); cur = next = null; ago = 0; frozen = false;
       el.classList.remove("ready"); pop.remove();
+    }
+
+    /** the part of the map between the bars */
+    const free = () => ({ top: (document.querySelector("header")?.getBoundingClientRect().bottom || 0) + 4, bottom: $("timebar").getBoundingClientRect().top - 4 });
+    /** low window: neither above nor below the icon is enough room, so move the map */
+    function fit() {
+      if (!pinned) return;
+      const f = free(), b = el.getBoundingClientRect();
+      const dy = b.bottom > f.bottom ? Math.min(b.bottom - f.bottom, b.top - f.top) : b.top < f.top ? b.top - f.top : 0;
+      if (Math.abs(dy) > 1) map.panBy([0, dy], { duration: 250 });
     }
 
     /** @param {boolean} on */
@@ -132,7 +161,11 @@ export function initWebcams(map) {
       shown = on;
       clearTimeout(stop);
       if (on) {
-        if (!cur && !next) { pop.addTo(map); load(); }   // moving an iframe in the page would reload it: the popup stays
+        if (!cur && !next) {
+          const f = free();
+          pop.setPadding({ top: f.top, bottom: map.getContainer().clientHeight - f.bottom, left: 4, right: 4 });
+          pop.addTo(map); load();
+        }   // moving an iframe in the page would reload it: the popup stays
       } else if (ago) unload();                          // the next hover starts live again
       else stop = window.setTimeout(unload, KEEP_MS);
       pop.getElement()?.classList.toggle("off", !on);
@@ -141,8 +174,9 @@ export function initWebcams(map) {
     function pin(on) {
       pinned = on;
       for (const x of [btn, b]) x.classList.toggle("on", on);
-      el.classList.toggle("pinned", on);
       show(on);
+      if (on) setTimeout(() => map.isMoving() ? map.once("moveend", fit) : fit(), 0);
+      cur?.silent();                                     // the click allows it now
       renderBar();
     }
     const enter = (/** @type {PointerEvent} */ e) => { if (e.pointerType === "mouse") show(true); };
@@ -157,13 +191,10 @@ export function initWebcams(map) {
     for (const x of [b, el]) { x.addEventListener("pointerenter", enter); x.addEventListener("pointerleave", out); }
     pic.addEventListener("click", () => window.open(`https://www.youtube.com/watch?v=${cam.video}`, "_blank", "noopener"));
     el.addEventListener("click", e => e.stopPropagation());
-    past.addEventListener("click", e => {
-      const x = /** @type {HTMLElement} */ (e.target).closest("button");
-      if (x) { if (x === live) { if (ago) go(0); } else go(ago + Number(x.dataset.d)); }
-    });
-    slider.addEventListener("input", () => { ago = -slider.value; label.textContent = clock(Date.now() - ago * 1000); live.classList.toggle("on", !ago); });
+    slider.addEventListener("pointerdown", () => { if (!pinned) pin(true); });      // whoever goes back wants it to stay open
+    slider.addEventListener("input", () => { ago = -slider.value; renderBar(); });
     slider.addEventListener("change", () => { go(-slider.value); slider.blur(); });     // the arrow keys belong to the time bar of the map
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { cur?.resume(); next?.resume(); } });
+    document.addEventListener("visibilitychange", onVisibility);
     setInterval(() => { if (pinned && document.activeElement !== slider) renderBar(); }, 5000);
     new maplibregl.Marker({ element: b }).setLngLat([cam.lon, cam.lat]).addTo(map);
     map.on("click", () => { if (pinned) pin(false); });

@@ -190,12 +190,16 @@ export default async function (page, { shot, fail, idle }) {
   // a pause (browser in the background) keeps the last picture; going back loads behind the running picture
   await wait(3000);
   if (!(await seen(".cam-video iframe.ready"))) fail("a pause covered the stream");
-  if (!(await seen(".cam-video .past"))) fail("no bar to go back in the opened stream");
-  await page.locator('.cam-video [data-d="600"]').click(); await page.locator('.cam-video [data-d="600"]').click(); await wait(1500);
+  if (!(await seen(".cam-video .past input"))) fail("no slider to go back in the opened stream");
+  if (await page.locator(".cam-video button").count()) fail("only the slider is wanted below the stream");
+  const back = (/** @type {number} */ s) => page.locator(".cam-video input").evaluate((x, s) => {
+    /** @type {HTMLInputElement} */ (x).value = String(-s); x.dispatchEvent(new Event("input")); x.dispatchEvent(new Event("change"));
+  }, s);
+  await back(1200); await wait(1500);
   if (await page.locator(".cam-video iframe").count() !== 2 || !(await seen(".cam-video iframe.ready"))) fail("the picture did not stay while going back");
   await wait(4500);
   if (await page.locator(".cam-video iframe").count() !== 1 || !(await seen(".cam-video iframe.ready"))) fail("the past did not replace the live picture");
-  if (await page.locator(".cam-video .live.on").count() || await page.locator(".cam-video input").inputValue() !== "-1200") fail("bar of the stream does not show the past");
+  if (await page.locator(".cam-video .past b.on").count() || await page.locator(".cam-video input").inputValue() !== "-1200") fail("bar of the stream does not show the past");
   await page.keyboard.press("Escape"); await wait(200);
   if (await seen(".cam-pop")) fail("Esc did not hide the stream");
   if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");
