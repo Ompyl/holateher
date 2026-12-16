@@ -106,6 +106,19 @@ class StoreTest(unittest.TestCase):
         self.add(1000, veh(u, 47.1, 19.0, True))               # 11 km in one step: it was under way all the time
         self.assertEqual([p[0] for p in self.s.history(u, 0, 1000)["points"]], [100, 1000])
 
+    def test_moved(self):
+        u, w = "222222222222", "111111111111"
+        self.add(1000, veh(u, 47.0, 19.0, True), veh(w, 47.0, 19.0))
+        self.add(1028, veh(u, 47.01, 19.0, True), veh(w, 47.0, 19.0))
+        self.add(1056, veh(u, 47.01, 19.0), veh(w, 47.0005, 19.0, True))       # w: 55 m, only jitter
+        moved = lambda ts: {v["id"]: v["moved"] for v in self.s.items_at(ts)}
+        self.assertEqual(moved(1056), {u: 1028, w: None})
+        self.add(1028 + 5 * 3600, veh(u, 47.01, 19.0), veh(w, 47.0, 19.0))
+        self.assertEqual(moved(1028 + 5 * 3600)[u], 1028)
+        self.add(1100 + 6 * 3600, veh(u, 47.01, 19.0), veh(w, 47.0, 19.0))
+        self.assertIsNone(moved(1100 + 6 * 3600)[u])                             # standing for longer than 6 h
+        self.assertEqual(moved(1056)[u], 1028)                                   # time travel
+
     def test_restart_keeps_state(self):
         self.add(100, veh("111111111111", 47.0, 19.0))
         s2 = Store(os.path.join(self.dir, "t.sqlite"))

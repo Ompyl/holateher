@@ -24,18 +24,19 @@ const API = location.hostname.endsWith("github.io") ? "https://spi.tail1bef37.ts
 const api = (/** @type {string} */ p) => getJSON(API + p);
 const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
-const COLORS = { freight: "#ff8c1a", idle: "#e0b84a", passenger: "#4fc3f7", shuttle: "#a89a78", other: "#8a979d" };
+const COLORS = { freight: "#ff8c1a", active: "#e0b84a", idle: "#a39a80", passenger: "#4fc3f7", shuttle: "#a89a78", other: "#8a979d" };
 const GLOW = "#2fe6d6", SELECTED = "#ff3b3b";   // glow of the freight trains, circle of the opened vehicle
-// how a group looks on the map; freight trains are always shown, the others have a switch
+// how a group looks on the map; freight trains and active freight locos are always shown, the others have a switch
 const LOOK = {
   freight: { scale: 1, opacity: 1, rank: 3, ring: GLOW },
   passenger: { scale: 0.75, opacity: 0.9, rank: 2, labelMinZoom: 9 },
+  active: { scale: 0.9, opacity: 1, rank: 2, labelMinZoom: 8 },
   idle: { scale: 0.8, opacity: 0.5, rank: 1, labelMinZoom: 9 },
   shuttle: { scale: 0.65, opacity: 0.5, rank: 1, labelMinZoom: 10 },
   other: { scale: 0.6, opacity: 0.5, rank: 0, labelMinZoom: 9 },
 };
 const SWITCHES = [
-  { key: "idle", label: "Idle freight locos", title: "Known freight locos that have no train at the moment", def: true },
+  { key: "idle", label: "Idle freight locos", title: "Known freight locos without a train that have not moved for 6 hours", def: true },
   { key: "passenger", label: "Passenger trains", title: "Passenger trains (smaller, behind the freight trains)", def: false },
   { key: "other", label: "Other vehicles", title: "Everything else with GPS: no train, never seen on a freight train", def: false },
 ];
@@ -54,7 +55,7 @@ const S = {
   freightN: 0, live: true, paused: false, error: /** @type {string|null} */ (null),
   sel: param("loco"),
   info: /** @type {any} */ (null),                           // api/vehicle info of the selected vehicle
-  on: /** @type {Record<string, boolean>} */ ({ freight: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])),
+  on: /** @type {Record<string, boolean>} */ ({ freight: true, active: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])),
     shuttle: st.get("show-shuttle", false) }),
   q: "",
   freightIds: /** @type {Set<string>} */ (new Set()),       // ran a freight train (server) or in loks.csv
@@ -71,9 +72,10 @@ const lastWasShuttle = id => {
   const l = S.lastFreight.get(id);
   return l ? isShuttle(l.freightOrigin, l.freightDest) : isShuttle(.../** @type {[string, string]} */ ((S.own.get(id)?.letzte_strecke || "").split(" → ")));
 };
-/** group of a vehicle: freight train, passenger train, border shuttle, freight loco without a train, other  @param {any} v */
+/** group of a vehicle: freight train, passenger train, border shuttle, freight loco without a train number
+ *  (active = it moved in the last 6 hours, idle = standing longer; abroad the feed often has no train), other  @param {any} v */
 const groupOf = v => v.kind === "freight" ? (isShuttle(v.origin, v.dest) ? "shuttle" : "freight") : v.kind === "passenger" ? "passenger" :
-  !S.freightIds.has(v.id) ? "other" : lastWasShuttle(v.id) ? "shuttle" : "idle";
+  !S.freightIds.has(v.id) ? "other" : lastWasShuttle(v.id) ? "shuttle" : v.moving || v.moved ? "active" : "idle";
 /** model name by series (first 8 digits), own list first  @param {string} id */
 const modelOf = id => S.own.get(id)?.loktyp || S.types.series[id.slice(0, 8)]?.model || kindOf(id);
 /** picture: special livery of this vehicle > its series > none  @param {string} id */
@@ -134,8 +136,8 @@ const list = sideList({
   onSearch: q => { S.q = q.trim().toLowerCase(); render(); },
   empty: "Nothing here – switch on more vehicles above.",
 });
-/** list order: freight trains, idle freight locos, passenger, other; inside by number */
-const ORDER = { freight: 0, idle: 1, passenger: 2, shuttle: 3, other: 4 };
+/** list order: freight trains, active and idle freight locos, passenger, other; inside by number */
+const ORDER = { freight: 0, active: 1, idle: 2, passenger: 3, shuttle: 4, other: 5 };
 const listSort = (/** @type {any} */ a, /** @type {any} */ b) => ORDER[groupOf(a)] - ORDER[groupOf(b)] ||
   (+(a.number || 1e9) - +(b.number || 1e9)) || a.id.localeCompare(b.id);
 

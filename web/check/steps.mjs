@@ -25,6 +25,21 @@ export default async function (page, { shot, fail, idle }) {
     .filter(f => /^9[28]/.test(f.properties.key) !== f.properties.smoke >= 0).length);
   if (wrong) fail(`${wrong} vehicles with a wrong exhaust cloud`);
 
+  // freight locos without a train are faint only when they have not moved for hours
+  const faint = await page.evaluate(() => {
+    const S = /** @type {any} */ (window).__S, out = { active: 0, idle: 0, wrong: 0 };
+    for (const f of /** @type {any} */ (window).__map.getSource("vehicles").serialize().data.features) {
+      const v = S.vehicles.find(x => x.id === f.properties.key);
+      if (v?.kind !== "loco" || f.properties.scale < 0.7) continue;      // < 0.7: border shuttles
+      const on = v.moving || !!v.moved;
+      out[on ? "active" : "idle"]++;
+      if ((f.properties.opacity === 1) !== on) out.wrong++;
+    }
+    return out;
+  });
+  console.log("freight locos without a train:", JSON.stringify(faint));
+  if (faint.wrong) fail(`${faint.wrong} freight locos wrongly faint or not`);
+
   // the clouds move: the image data changes
   const frame = () => page.evaluate(() => /** @type {any} */ (window).__map.getImage("rm-smoke-0").data.data.reduce((n, x, i) => (n * 31 + x + i) % 1e9, 7));
   const f0 = await frame(); await wait(400);

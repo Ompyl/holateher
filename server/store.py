@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS obs (
 """
 MOVE_M = 5
 JITTER_M = 30
+AWAY_M = 100            # a loco was really somewhere else (more than GPS jitter and the wrong "moving" flags it causes)
+MOVED_WINDOW = 6 * 3600
 E5 = 100000
 
 
@@ -72,6 +74,7 @@ class Store:
         self.uic = {v: k for k, v in self.vid.items()}
         self.rid = {}                                                            # trainId -> run id (recent)
         self.run_info = {}                                                       # run id -> dict (cache)
+        self.moved_at = (None, {})                                               # snapshot, vid -> _moved() of the last answer
         self.empty_in_row = 0
         self.last_ts = self.snapshot_at()
         # last written row per vehicle (vid -> (lat, lon, heading, moving, run, delay)) and the current state
@@ -195,15 +198,33 @@ class Store:
             self.run_info.clear()
         return self.run_info
 
+    def _moved(self, vid, snap, pos):
+        """When did the vehicle arrive at its place `pos`? Time of the row after the last one more than AWAY_M away,
+        None = it has been standing there for the whole MOVED_WINDOW before snap (or since it appeared)."""
+        rows = self.db.execute("SELECT ts, lat, lon FROM obs WHERE vehicle = ? AND ts <= ? AND ts >= COALESCE((SELECT MAX(ts) "
+                               "FROM obs WHERE vehicle = ? AND ts <= ?), 0) ORDER BY ts DESC",
+                               (vid, snap, vid, snap - MOVED_WINDOW))
+        arrived = None
+        for ts, lat, lon in rows:
+            if lat is None:
+                continue
+            if dist_m((lat, lon), pos) > AWAY_M:
+                return arrived
+            arrived = ts
+        return None
+
     def items_at(self, snap):
         """All vehicles listed at snap: [{id (UIC), kind, lat, lon, bearing, moving, since, number, type, origin,
-        dest, delay}]. since = time of the vehicle's last stored change."""
+        dest, delay, moved}]. since = time of the vehicle's last stored change; moved (only without a train) = see _moved()."""
         with self.lock:
             if snap == self.last_ts:
                 rows = [(v, self.changed.get(v)) + st for v, st in self.cur.items()]
             else:
                 rows = [(r[0], None) + r[2:] for r in self._rows_at(snap) if r[2] is not None]
             runs = self._runs({r[6] for r in rows})
+            if self.moved_at[0] != snap:
+                self.moved_at = (snap, {r[0]: self._moved(r[0], snap, r[2:4]) for r in rows if not r[6]})
+            moved = self.moved_at[1]
         out = []
         for vid, ts, lat, lon, hd, mv, run, delay in rows:
             it = {"id": self.uic.get(vid), "lat": lat / E5, "lon": lon / E5, "bearing": hd, "moving": bool(mv),
@@ -211,6 +232,8 @@ class Store:
             if run and run in runs:
                 ri = runs[run]
                 it.update(number=ri["number"], type=ri["type"], origin=ri["origin"], dest=ri["dest"], trainId=ri["trainId"])
+            else:
+                it["moved"] = moved.get(vid)
             it["kind"] = kind_of({"type": it["type"], "trainId": it.get("trainId")})
             out.append(it)
         return out

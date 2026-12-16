@@ -5,8 +5,8 @@ with every position recorded since 2026-12-15 (time travel over all of it).
 
 Site: https://ompyl.github.io/holateher/ (also https://spi.tail1bef37.ts.net/holateher/ straight from the Pi)
 
-- **Map**: OpenStreetMap greyed out, pale railway lines, every vehicle as the front of its loco. Freight trains glow orange
-  with their number, idle freight locos are faint (every loco that ran a freight train since the recording started, plus the
+- **Map**: OpenStreetMap darkened like the dark theme of OpenRailwayMap, pale railway lines, every vehicle as the front of its loco. Freight trains glow orange
+  with their number, freight locos without a train are faint only when they have not moved for 6 hours (every loco that ran a freight train since the recording started, plus the
   own list); passenger trains and all other vehicles can be switched on.
 - **Time bar**: any moment since the recording started, play / step, calendar.
 - **Click a train**: its last 24 h (or this train / 3 / 7 / 14 days) coloured by speed, with stops, direction arrows and the
