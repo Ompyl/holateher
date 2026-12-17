@@ -207,7 +207,7 @@ const CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path 
  * @param {maplibregl.Map} map
  * @param {HTMLElement} el
  * @param {{get: Function, set: Function}} st  storage() of the app
- * @param {{modes?: Record<string, string>}} [o]  modes: only these, key -> label, the first one is the default
+ * @param {{modes?: Record<string, string>, toggle?: boolean}} [o]  toggle: no list, a click goes to the next mode; modes: only these, key -> label, the first one is the default
  *   (keys: off, usage, voltage_frequency, train_protection)
  */
 export function railSwitcher(map, el, st, o = {}) {
@@ -229,6 +229,10 @@ export function railSwitcher(map, el, st, o = {}) {
     btn.innerHTML = `${icon}<span class="rl">Rails</span><b>${label}</b>${CHEVRON}`;
     menu.innerHTML = modes.map(([k, l, desc, ic]) => `<button type="button" role="option" data-mode="${k}"
       aria-selected="${k === mode}">${ic}<span><b>${l}</b><small>${desc}</small></span></button>`).join("");
+    if (o.toggle) {
+      btn.title = `Railway lines: ${label} (click to change)`;
+      btn.setAttribute("aria-label", btn.title);
+    }
     if (mode === "off") {
       for (const id of orig.keys()) map.setLayoutProperty(id, "visibility", "none");
       shownOff = true;
@@ -237,13 +241,20 @@ export function railSwitcher(map, el, st, o = {}) {
     /** @type {any} */ (map).setGlobalStateProperty("tracks", mode);
     if (shownOff) { for (const [id, v] of orig) map.setLayoutProperty(id, "visibility", v); shownOff = false; }
   };
+  const choose = (/** @type {string} */ m) => { if (m !== mode) { mode = m; st.set("railMode", m); apply(); } };
+  if (o.toggle) {
+    btn.removeAttribute("aria-haspopup"); btn.removeAttribute("aria-expanded");
+    btn.addEventListener("click", e => { e.stopPropagation(); choose(modes[(modes.findIndex(m => m[0] === mode) + 1) % modes.length][0]); });
+    apply();
+    return;
+  }
   btn.addEventListener("click", e => { e.stopPropagation(); open(menu.hidden); });
   menu.addEventListener("click", e => {
     e.stopPropagation();
     const m = /** @type {HTMLElement} */ (e.target).closest("button")?.dataset.mode;
     if (!m) return;
     open(false);
-    if (m !== mode) { mode = m; st.set("railMode", m); apply(); }
+    choose(m);
   });
   document.addEventListener("pointerdown", e => { if (!menu.hidden && !el.contains(/** @type {Node} */ (e.target))) open(false); }, true);
   onEsc(() => { if (menu.hidden) return false; open(false); btn.focus(); return true; }, 30);

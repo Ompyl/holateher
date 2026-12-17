@@ -97,10 +97,10 @@ const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zo
   attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
     '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
 bindMenu(map, { collapsed: true });
-// layers button: a map control, so it always sits right above the (i) of the attribution
+// railway lines button (shows the current mode, a click changes it): a map control, so it always sits right above the (i) of the attribution
 const rails = document.createElement("div");
 rails.id = "rails"; rails.className = "maplibregl-ctrl";
-railSwitcher(map, rails, st, { modes: { usage: "Infrastructure", voltage_frequency: "Electrification" } });
+railSwitcher(map, rails, st, { modes: { usage: "Infrastructure", voltage_frequency: "Electrification" }, toggle: true });
 map.addControl({ onAdd: () => rails, onRemove: () => rails.remove() }, "bottom-right");
 initWebcams(map);
 const vehicles = iconLayer(map, {
