@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";  // first: kit.css overrides parts of
 import "./kit/kit.css";
 import "./app.css";
 import { $, esc, storage, getJSON, timeIn, delayCls, fmtDelay, onEsc } from "./kit/util.js";
-import { createMap, fitVisible } from "./kit/basemap.js";
+import { createMap, fitVisible, railSwitcher } from "./kit/basemap.js";
 import { Timebar } from "./kit/timebar.js";
 import { Detail, sideList, setStatus, setBrand, bindMenu, renderChips } from "./kit/panels.js";
 import { tipLines } from "./kit/trains.js";
@@ -97,6 +97,11 @@ const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zo
   attribution: 'Data: <a href="https://holavonat.is/" target="_blank" rel="noopener">holavonat.is</a> · Pictures: ' +
     '<a href="https://realtimenext.hu/" target="_blank" rel="noopener">realtimenext.hu</a>' });
 bindMenu(map, { collapsed: true });
+// layers button: a map control, so it always sits right above the (i) of the attribution
+const rails = document.createElement("div");
+rails.id = "rails"; rails.className = "maplibregl-ctrl";
+railSwitcher(map, rails, st, { modes: { usage: "Infrastructure", voltage_frequency: "Electrification" } });
+map.addControl({ onAdd: () => rails, onRemove: () => rails.remove() }, "bottom-right");
 initWebcams(map);
 const vehicles = iconLayer(map, {
   px: [46, 80], accent: SELECTED,

@@ -25,6 +25,18 @@ export default async function (page, { shot, fail, idle }) {
     .filter(f => /^9[28]/.test(f.properties.key) !== f.properties.smoke >= 0).length);
   if (wrong) fail(`${wrong} vehicles with a wrong exhaust cloud`);
 
+  // railway layer button above the (i): infrastructure / electrification
+  const rail = () => page.evaluate(() => /** @type {any} */ (window).__map.getGlobalState().tracks);
+  const rb = await box("#rails .railbtn"), ib = await box(".maplibregl-ctrl-attrib-button");
+  if (rb.y + rb.height > ib.y || Math.abs(rb.x + rb.width / 2 - ib.x - ib.width / 2) > 14) fail("layer button is not above the (i)");
+  if (await rail() !== "usage") fail("does not start with the infrastructure");
+  await page.locator("#rails .railbtn").click();
+  if (await page.locator("#rails .railmenu button").count() !== 2) fail("layer menu should have two entries");
+  await page.locator('#rails [data-mode="voltage_frequency"]').click(); await idle();
+  if (await rail() !== "voltage_frequency" || await seen("#rails .railmenu")) fail("electrification not shown");
+  await page.locator("#rails .railbtn").click(); await page.locator('#rails [data-mode="usage"]').click(); await idle();
+  if (await rail() !== "usage") fail("did not go back to the infrastructure");
+
   // railcars never count as freight, also after an empty run with a freight number (type T)
   const railcars = await page.evaluate(() => {
     const S = /** @type {any} */ (window).__S, v = S.vehicles.find(x => x.kind === "loco" && /^9[45]/.test(x.id));

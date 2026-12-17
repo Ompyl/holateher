@@ -207,13 +207,17 @@ const CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path 
  * @param {maplibregl.Map} map
  * @param {HTMLElement} el
  * @param {{get: Function, set: Function}} st  storage() of the app
+ * @param {{modes?: Record<string, string>}} [o]  modes: only these, key -> label, the first one is the default
+ *   (keys: off, usage, voltage_frequency, train_protection)
  */
-export function railSwitcher(map, el, st) {
+export function railSwitcher(map, el, st, o = {}) {
+  const names = o.modes, modes = names ? Object.keys(names).flatMap(k => RAIL_MODES.filter(m => m[0] === k).map(m => [k, names[k], m[2], m[3]])) : RAIL_MODES;
+  const first = names ? modes[0][0] : "usage";
   const orig = new Map(map.getStyle().layers.filter(l => l.id.startsWith(ORM_PREFIX))
     .map(l => [l.id, /** @type {any} */ (l).layout?.visibility ?? "visible"]));
   if (!orig.size) { el.style.display = "none"; return; }
-  let mode = st.get("railMode", "usage");
-  if (!RAIL_MODES.some(m => m[0] === mode)) mode = "usage";
+  let mode = st.get("railMode", first);
+  if (!modes.some(m => m[0] === mode)) mode = first;
   let shownOff = false;
   el.classList.add("railsel");
   el.innerHTML = `<button class="railbtn" type="button" aria-haspopup="listbox" aria-expanded="false"
@@ -221,9 +225,9 @@ export function railSwitcher(map, el, st) {
   const btn = /** @type {HTMLElement} */ (el.querySelector(".railbtn")), menu = /** @type {HTMLElement} */ (el.querySelector(".railmenu"));
   const open = on => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); el.classList.toggle("open", on); };
   const apply = () => {
-    const [, label, , icon] = RAIL_MODES.find(m => m[0] === mode);
+    const [, label, , icon] = modes.find(m => m[0] === mode);
     btn.innerHTML = `${icon}<span class="rl">Rails</span><b>${label}</b>${CHEVRON}`;
-    menu.innerHTML = RAIL_MODES.map(([k, l, desc, ic]) => `<button type="button" role="option" data-mode="${k}"
+    menu.innerHTML = modes.map(([k, l, desc, ic]) => `<button type="button" role="option" data-mode="${k}"
       aria-selected="${k === mode}">${ic}<span><b>${l}</b><small>${desc}</small></span></button>`).join("");
     if (mode === "off") {
       for (const id of orig.keys()) map.setLayoutProperty(id, "visibility", "none");
