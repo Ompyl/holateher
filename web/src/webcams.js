@@ -1,5 +1,5 @@
-// Live streams of stations: an icon on the map; hovering it shows the video right there, a click (or the header button) keeps
-// it open. A slider goes back in time (YouTube keeps the last 12 hours). Nothing is loaded from YouTube before that.
+// Live streams of stations: an icon on the map; hovering it shows the video right there, a click keeps it open
+// (the header button goes through all of them, then off). A slider goes back in time (YouTube keeps the last 12 hours). Nothing is loaded from YouTube before that.
 //
 // Only the picture is wanted: the player gets no pointer events (no buttons on hover), and as YouTube shows its title and
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
@@ -13,6 +13,7 @@ import { $, esc, onEsc } from "./kit/util.js";
 import { maplibregl } from "./kit/basemap.js";
 
 const CAMS = [
+  { name: "Bratislava-Petržalka station", lat: 48.12218, lon: 17.0981, video: "SXt2_-luUr8", timezone: "Europe/Bratislava" },   // on the Vienna Gate tower
   { name: "Freilassing station", lat: 47.837859, lon: 12.970909, video: "0MlyBggb_Vo", timezone: "Europe/Berlin" },
 ];
 // Owners that do not allow embedding without permission (DegNet says so in its FAQ): only a link to their own page.
@@ -172,8 +173,9 @@ export function initWebcams(map) {
     }
     /** @param {boolean} on */
     function pin(on) {
+      if (on) for (const c of cams) if (c.cam !== cam && c.isPinned()) c.pin(false);       // one at a time
       pinned = on;
-      for (const x of [btn, b]) x.classList.toggle("on", on);
+      b.classList.toggle("on", on); btn.classList.toggle("on", on);
       show(on);
       if (on) setTimeout(() => map.isMoving() ? map.once("moveend", fit) : fit(), 0);
       cur?.silent();                                     // the click allows it now
@@ -211,9 +213,10 @@ export function initWebcams(map) {
   map.on("zoom", zoomed); zoomed();
 
   btn.addEventListener("click", () => {
-    const c = cams[0];
-    if (!c.isPinned()) map.easeTo({ center: [c.cam.lon, c.cam.lat], zoom: Math.max(map.getZoom(), MIN_ZOOM + .5), duration: 600 });
-    c.pin(!c.isPinned());
+    const i = cams.findIndex(c => c.isPinned()), next = cams[i + 1];
+    if (!next) return cams[i].pin(false);
+    map.easeTo({ center: [next.cam.lon, next.cam.lat], zoom: Math.max(map.getZoom(), MIN_ZOOM + .5), duration: 600 });
+    next.pin(true);
   });
   onEsc(() => { const c = cams.find(x => x.isPinned()); if (!c) return false; c.pin(false); return true; }, 24);
 }

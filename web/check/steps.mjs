@@ -217,11 +217,11 @@ export default async function (page, { shot, fail, idle }) {
       onmessage = e => { const m = JSON.parse(e.data); if (m.func === "seekTo") { cur = m.args[0]; say(3); setTimeout(() => say(1), 200); } if (m.func === "playVideo") say(1); };
       setTimeout(() => say(2), 6000);</script>`+ 'player' }));
   if (await page.locator("iframe").count()) fail("stream loaded without a hover");
-  const CAM = '.cam-marker[aria-label^="Live stream"]';
+  const CAM = '.cam-marker[aria-label="Live stream: Freilassing station"]';
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 7.4 })); await wait(300);
   if (await seen(CAM)) fail("camera icon shown below zoom 7.5");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
-  if (await page.locator(".cam-marker:visible").count() !== 2) fail("camera icons missing at zoom 8");
+  if (await page.locator(".cam-marker:visible").count() !== 3) fail("camera icons missing at zoom 8");
   await page.locator(CAM).hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
@@ -249,6 +249,15 @@ export default async function (page, { shot, fail, idle }) {
   if (await page.locator(".cam-video .past b.on").count() || await page.locator(".cam-video input").inputValue() !== "-1200") fail("bar of the stream does not show the past");
   await page.keyboard.press("Escape"); await wait(200);
   if (await seen(".cam-pop")) fail("Esc did not hide the stream");
+  // the header button: first camera, second camera, off
+  /** names of the streams that are kept open */
+  const pinned = () => page.locator(".cam-marker.on").evaluateAll(a => a.map(x => x.getAttribute("aria-label")).join());
+  for (const want of ["Petržalka", "Freilassing", ""]) {
+    await page.locator("#camBtn").click(); await wait(900);
+    const now = await pinned();
+    if (want ? !now.includes(want) || now.includes(",") : now) fail(`stream button: "${want || "off"}" expected, "${now}" is open`);
+    if (await page.locator(".cam-pop:visible").count() !== (want ? 1 : 0)) fail(`stream button: wrong number of videos at "${want || "off"}"`);
+  }
   if (await page.locator(".maplibregl-ctrl-zoom-in").count()) fail("zoom buttons on the map");
 
   // Google Earth gets the place and a sensible camera distance
