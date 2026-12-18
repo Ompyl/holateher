@@ -20,7 +20,7 @@ const CAMS = [
 const LINKS = [
   { name: "Plattling station", lat: 48.779482, lon: 12.864016, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla" },
 ];
-const MIN_ZOOM = 7.5;                           // the icons on the map appear from here on
+const JUMP_ZOOM = 8;                            // the header button zooms in at least this far
 const YT = "https://www.youtube-nocookie.com";
 const BUTTONS_GONE_MS = 4000;
 const KEEP_MS = 60000;                          // hidden: goes on for a while, the next hover shows it at once
@@ -200,7 +200,6 @@ export function initWebcams(map) {
     setInterval(() => { if (pinned && document.activeElement !== slider) renderBar(); }, 5000);
     new maplibregl.Marker({ element: b }).setLngLat([cam.lon, cam.lat]).addTo(map);
     map.on("click", () => { if (pinned) pin(false); });
-    map.on("zoom", () => { if (shown && !pinned && map.getZoom() < MIN_ZOOM) show(false); });    // its icon is gone
     return { cam, pin, isPinned: () => pinned };
   });
 
@@ -209,13 +208,11 @@ export function initWebcams(map) {
     b.addEventListener("click", e => { e.stopPropagation(); window.open(l.url, "_blank", "noopener"); });
     new maplibregl.Marker({ element: b }).setLngLat([l.lon, l.lat]).addTo(map);
   }
-  const zoomed = () => map.getContainer().classList.toggle("no-cams", map.getZoom() < MIN_ZOOM);
-  map.on("zoom", zoomed); zoomed();
 
   btn.addEventListener("click", () => {
     const i = cams.findIndex(c => c.isPinned()), next = cams[i + 1];
     if (!next) return cams[i].pin(false);
-    map.easeTo({ center: [next.cam.lon, next.cam.lat], zoom: Math.max(map.getZoom(), MIN_ZOOM + .5), duration: 600 });
+    map.easeTo({ center: [next.cam.lon, next.cam.lat], zoom: Math.max(map.getZoom(), JUMP_ZOOM), duration: 600 });
     next.pin(true);
   });
   onEsc(() => { const c = cams.find(x => x.isPinned()); if (!c) return false; c.pin(false); return true; }, 24);

@@ -218,8 +218,8 @@ export default async function (page, { shot, fail, idle }) {
       setTimeout(() => say(2), 6000);</script>`+ 'player' }));
   if (await page.locator("iframe").count()) fail("stream loaded without a hover");
   const CAM = '.cam-marker[aria-label="Live stream: Freilassing station"]';
-  await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 7.4 })); await wait(300);
-  if (await seen(CAM)) fail("camera icon shown below zoom 7.5");
+  await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 4 })); await wait(300);
+  if (!(await seen(CAM))) fail("camera icon missing when zoomed out");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
   if (await page.locator(".cam-marker:visible").count() !== 3) fail("camera icons missing at zoom 8");
   await page.locator(CAM).hover(); await wait(1000);
