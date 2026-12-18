@@ -24,7 +24,7 @@ export const netStats = { requests: 0, bytes: 0, errors: 0, since: Date.now() };
 export async function getJSON(url) {
   let r, text;
   try {
-    r = await fetch(url, { cache: "no-store" });
+    r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
     text = await r.text();
   } catch (e) {
     netStats.errors++;

@@ -46,6 +46,28 @@ export default async function (page, { shot, fail, idle }) {
   });
   if (!light.beams || !light.image || light.wrong) fail(`light of the moving trains: ${JSON.stringify(light)}`);
 
+  // time bar dragged fast on a slow line: one request at a time, only newer wishes are drawn, quiet soon after letting go
+  let waiting = 0, most = 0, asked = 0;
+  await page.route("**/api/state?ts=*", async r => {
+    asked++; most = Math.max(most, ++waiting);
+    await wait(100 + asked * 137 % 400);
+    waiting--; await r.continue().catch(() => {});
+  });
+  const drag = await page.evaluate(async () => {
+    const tb = /** @type {any} */ (window).__tb, s = tb.el.slider, n = tb.snaps.length, sleep = ms => new Promise(r => setTimeout(r, ms));
+    const shown = [], change = tb.o.onChange; tb.o.onChange = x => { shown.push(tb.ts); change?.(x); };
+    for (let i = 1; i <= 40; i++) { s.value = String(Math.max(0, n - 1 - i * Math.max(1, Math.floor(n / 60)))); s.dispatchEvent(new Event("input")); await sleep(25); }
+    const want = tb.snaps[+s.value], t0 = performance.now();
+    while (tb.ts !== want && performance.now() - t0 < 5000) await sleep(20);
+    const ms = Math.round(performance.now() - t0), k = shown.length;
+    await sleep(1200); tb.o.onChange = change;
+    return { n, ms, right: tb.ts === want && /** @type {any} */ (window).__S.ts === want, after: shown.length - k, back: shown.some((x, i) => i && x > shown[i - 1]) };
+  });
+  await page.unroute("**/api/state?ts=*");
+  console.log("time bar dragged:", JSON.stringify({ ...drag, asked, most }));
+  if (most > 1 || !drag.right || drag.ms > 1500 || drag.after || drag.back) fail("time bar: vehicles move on after dragging the slider");
+  await page.evaluate(() => /** @type {any} */ (window).__tb.goLive()); await idle();
+
   // ORM's shade over tunnels is translucent: the tracks below stay visible
   const shade = await page.evaluate(() => /** @type {any} */ (window).__map.getStyle().layers.filter(l => l.id.endsWith("_tunnel_cover")).map(l => JSON.stringify(l.paint["line-color"])));
   if (!shade.length || shade.some(c => c.includes("interpolate"))) fail("tunnel shade missing or mixed with another colour");

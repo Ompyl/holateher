@@ -38,7 +38,10 @@ export class Timebar {
     this.snaps = [];      // snapshot timestamps of that day
     this.dayMin = null;   // first day with data
     this.playTimer = null; this.playSpeed = 1;
-    this.loadSeq = 0;
+    /** @type {{ts: number|null}|null} */
+    this.wish = null;     // moment to load next
+    /** @type {Promise<void>|null} */
+    this.loading = null;
     this.keysOff = false; // true: another bar (trackbar.js) has the keyboard
     this.render();
     this.bind();
@@ -148,18 +151,30 @@ export class Timebar {
   }
 
   // ------------------------------------------------------------ internals
-  async show(ts) {
-    const seq = ++this.loadSeq;
-    let got;
-    try {
-      got = await this.o.load(ts);
-    } catch (e) {
-      if (seq === this.loadSeq) this.o.onError?.(/** @type {Error} */ (e));
-      return;  // keep the shown state; live mode tries again on the next refresh
+  /**
+   * Show a moment. One load at a time, then the newest wish: dragging the slider asks for dozens of moments, and loaded
+   * all at once they would be drawn late and in the wrong order. Resolves when this moment or a newer one is shown.
+   */
+  show(ts) {
+    this.wish = { ts };
+    this.loading ||= this.loadWishes();
+    return this.loading;
+  }
+
+  async loadWishes() {
+    await null;            // this.loading is set first
+    while (this.wish) {
+      const { ts } = this.wish;
+      this.wish = null;
+      try {
+        this.ts = (await this.o.load(ts)) ?? null;
+        this.renderState();
+      } catch (e) {
+        // keep the shown state; live mode tries again on the next refresh
+        if (!this.wish) this.o.onError?.(/** @type {Error} */ (e));
+      }
     }
-    if (seq !== this.loadSeq) return;  // a newer request has taken over (slider dragged fast)
-    this.ts = got ?? null;
-    this.renderState();
+    this.loading = null;   // right after the last look at the wish, so that none gets lost
   }
 
   async refreshLive() {
