@@ -4,6 +4,7 @@
 // Only the picture is wanted: the player gets no pointer events (no buttons on hover), and as YouTube shows its title and
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
 // second player behind the first one, which goes on until the new picture is clean: no black, no buttons.
+// Only the very first start of a stream is shown at once, with the buttons: better than 4 more seconds of black.
 //
 // Page in the background (other tab, minimised, covered): YouTube stops a muted video at once and shows its buttons when it
 // goes on. So the sound is off by volume 0 instead of mute (allowed after the first click on the page), which keeps it running;
@@ -19,6 +20,7 @@ const CAMS = [
 // Owners that do not allow embedding without permission (DegNet says so in its FAQ): only a link to their own page.
 const LINKS = [
   { name: "Plattling station", lat: 48.779482, lon: 12.864016, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla" },
+  { name: "Straubing station", lat: 48.87688, lon: 12.574926, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=srb" },
 ];
 const JUMP_ZOOM = 8;                            // the header button zooms in at least this far
 const YT = "https://www.youtube-nocookie.com";
@@ -56,6 +58,7 @@ function player(box, cam, ago, onClean) {
     }
     if (clean || !jumped || d.playerState == null) return;
     clearTimeout(timer);
+    if (d.playerState === 1 && !box.querySelector("iframe.ready")) f.classList.add("early");
     if (d.playerState === 1) timer = window.setTimeout(() => { clean = true; f.classList.add("ready"); silent(); onClean(); }, BUTTONS_GONE_MS);
   };
   /** volume 0 instead of mute, see top; without a click on the page before, the browser would stop the video */

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { timeIn, fmtDelay } from "../src/kit/util.js";
 import { analyseTrack } from "../src/kit/track.js";
+import { layTracks } from "../src/kit/lanes.js";
 
 const T = timeIn("Europe/Vienna");
 const hours = iso => (T.midnight(T.shiftDay(iso, 1)) - T.midnight(iso)) / 3600;
@@ -45,4 +46,24 @@ assert.ok(tr.pieces.filter(p => !p.gap).every(p => Math.abs(p.kmh - 60) <= 1), "
 assert.equal(tr.km.toFixed(1), "2.5", "the gap is not counted");
 assert.equal(tr.speedAt[3], 0, "standing until the departure");
 assert.deepEqual(analyseTrack([]).pieces, []);
+
+// lanes.js: ways over each other lie side by side, at most two, the newest is never left out
+const way = (...runs) => {                       // each run: metres to the east at every step, with its own offset to the north
+  let ts = 0;
+  return analyseTrack(runs.flatMap(([m0, m1, n = 0, step = 500]) => Array.from({ length: Math.round(Math.abs(m1 - m0) / step) + 1 }, (_, i) =>
+    [ts += 30, 47 + n / 110540, lon(m0 + Math.sign(m1 - m0) * i * step)])));
+};
+const sides = (t, c) => { const n = { "-1": 0, 0: 0, 1: 0 }; for (const l of layTracks(t, c)) n[l.side]++; return n; };
+assert.deepEqual(sides(way([0, 10000])), { "-1": 0, 0: 20, 1: 0 }, "alone: on the centre line");
+assert.equal(sides(way([0, 10000], [10000, 0]))[1], 40, "out and back: both right of their direction");
+const twice = way([0, 10000], [10000, 10000, 3000], [0, 0, 3000], [0, 10000, 20]);
+assert.ok(sides(twice)[1] >= 19 && sides(twice)[-1] >= 19, "twice the same direction: newest right, older left");
+assert.ok(layTracks(twice).filter(l => l.side === -1).every(l => Math.abs(l.coords[0][1] - (47 + 20 / 110540)) < 1e-6), "the older one follows the line of the newest");
+const shunt = way(...Array.from({ length: 10 }, (_, i) => i % 2 ? [3000, 0] : [0, 3000]));
+const kept = layTracks(shunt);
+assert.ok(kept.length >= 12 && kept.length <= 14, `10 times back and forth: two ways are left (${kept.length} of ${shunt.pieces.length} pieces)`);
+assert.equal(kept[kept.length - 1].k, shunt.pieces.length - 1, "the newest one is there");
+assert.ok(layTracks(shunt, 20).some(l => l.k === 18 || l.k === 17), "slider in the past: the way right before it is there");
+const cross = layTracks(analyseTrack([[0, 47, lon(0)], [30, 47, lon(1000)], [60, 47.005, lon(1000)], [90, 47.005, lon(500)], [120, 46.995, lon(500)]]));
+assert.ok(cross.every(l => l.side === 0) && cross.length === 4, "crossing ways stay as they are");
 console.log("unit checks OK");

@@ -94,9 +94,9 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .cam-video { width:min(400px, calc(100vw - 30px)); }
 .cam-video .pic { position:relative; aspect-ratio:16/9; cursor:pointer; }
 .cam-video .pic span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
-.cam-video.ready .pic span { display:none; }
+.cam-video.ready .pic span, .cam-video iframe.early ~ span { display:none; }
 .cam-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; opacity:0; }
-.cam-video iframe.ready { opacity:1; }
+.cam-video iframe.ready, .cam-video iframe.early { opacity:1; }
 .cam-video .past { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--bg); }
 .cam-video .past input { flex:1; min-width:0; margin:0; accent-color:var(--accent); }
 .cam-video .past b { min-width:54px; text-align:right; white-space:nowrap; font-size:14px; font-variant-numeric:tabular-nums; } .cam-video .past b.on { color:#ff6b6b; }

@@ -14,14 +14,14 @@ const BASE_PX = 64;                // a picture is scaled to this width, icon-si
 const FALLBACK = "rm-loco";
 const EMPTY = /** @type {any} */ ({ type: "FeatureCollection", features: [] });
 
-const BEAM = 256, BEAM_HALF = 0.55;  // canvas px (= 128 px at pixel ratio 2), half the opening angle
+const BEAM = 168, BEAM_HALF = 0.34;  // canvas px (= 84 px at pixel ratio 2), half the opening angle
 /** Cone of light to the north. @param {string} color "#rrggbb" */
 function beamImage(color) {
   const c = document.createElement("canvas");
   c.width = c.height = BEAM;
   const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")), m = BEAM / 2, r = m - 2;
   const f = g.createRadialGradient(m, m, 15, m, m, r);
-  f.addColorStop(0, `${color}f2`); f.addColorStop(0.5, `${color}a6`); f.addColorStop(1, `${color}00`);
+  f.addColorStop(0, `${color}f2`); f.addColorStop(0.65, `${color}cc`); f.addColorStop(1, `${color}00`);
   g.fillStyle = f;
   g.beginPath(); g.moveTo(m, m + 20); g.arc(m, m, r, -Math.PI / 2 - BEAM_HALF, -Math.PI / 2 + BEAM_HALF); g.closePath(); g.fill();
   return g.getImageData(0, 0, BEAM, BEAM);
@@ -47,7 +47,7 @@ export function iconLayer(map, o = {}) {
   map.addLayer({ id: `${id}-ring`, type: "circle", source: id, filter: ["all", ["!=", ["get", "ring"], null], ["==", ["get", "beam"], null]],
     layout: { "circle-sort-key": ["get", "rank"] },
     paint: { "circle-radius": zoomed(p0 * 0.56, p1 * 0.56), "circle-color": ["get", "ring"], "circle-opacity": 0.55, "circle-blur": 0.55 } }, o.beforeId);
-  // 128 px image: at icon-size 1 it fits a picture of 46 px
+  // at icon-size 1 it fits a picture of 46 px
   map.addLayer({ id: `${id}-beam`, type: "symbol", source: id, filter: ["!=", ["get", "beam"], null],
     layout: { "icon-image": ["concat", "rm-beam-", ["get", "beamColor"]], "icon-size": zoomed(p0 / 46, p1 / 46), "icon-rotate": ["get", "beam"],
       "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "rank"] } }, o.beforeId);

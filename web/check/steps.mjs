@@ -275,12 +275,12 @@ export default async function (page, { shot, fail, idle }) {
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 4 })); await wait(300);
   if (!(await seen(CAM))) fail("camera icon missing when zoomed out");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
-  if (await page.locator(".cam-marker:visible").count() !== 3) fail("camera icons missing at zoom 8");
+  if (await page.locator(".cam-marker:visible").count() !== 4) fail("camera icons missing at zoom 8");
   await page.locator(CAM).hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
-  if (await page.locator(".cam-video iframe.ready").count()) fail("stream shown while YouTube still has its buttons on it");
-  await wait(4000);
+  await page.locator(".cam-video iframe.early").waitFor({ timeout: 3500 }).catch(() => fail("the first start of the stream is not shown at once"));
+  await wait(4800);
   if (!(await page.locator(".cam-video iframe.ready").count())) fail("stream stays covered");
   await page.mouse.move(300, 300); await wait(500);
   if (await seen(".cam-pop")) fail("stream still shown after leaving the icon");
