@@ -25,7 +25,7 @@ const api = (/** @type {string} */ p) => getJSON(API + p);
 const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
 const COLORS = { freight: "#ff8c1a", active: "#e0b84a", idle: "#a39a80", passenger: "#4fc3f7", shuttle: "#a89a78", other: "#8a979d" };
-const GLOW = "#2fe6d6", SELECTED = "#2f8dff";   // glow of the freight trains, pulsing glow of the opened vehicle
+const GLOW = "#2fe6d6", SELECTED = "#ff3b3b";   // glow of the freight trains, pulsing glow of the opened vehicle
 // how a group looks on the map; freight trains and active freight locos are always shown, the others have a switch
 const LOOK = {
   freight: { scale: 1, opacity: 1, rank: 3, ring: GLOW },
@@ -53,6 +53,8 @@ const param = (/** @type {string} */ k) => h0.get(k) || q0.get(k);
 const S = {
   vehicles: /** @type {any[]} */ ([]), poll: /** @type {any} */ (null), ts: /** @type {number|null} */ (null),
   freightN: 0, live: true, paused: false, error: /** @type {string|null} */ (null),
+  /** all vehicles at the slider of the opened one, when that is another time than the map (ts null: not loaded yet) */
+  past: /** @type {{ts: number|null, vehicles: any[]}|null} */ (null),
   sel: param("loco"),
   info: /** @type {any} */ (null),                           // api/vehicle info of the selected vehicle
   on: /** @type {Record<string, boolean>} */ ({ freight: true, active: true, ...Object.fromEntries(SWITCHES.map(g => [g.key, st.get("show-" + g.key, g.def)])),
@@ -89,7 +91,9 @@ const titleOf = v => v.number ? `${v.type === "T" ? "Freight" : v.type === "S" ?
 const searchText = v => `${v.number || ""} ${v.id} ${fmtEvn(v.id)} ${shortNo(v.id)} ${v.origin || ""} ${v.dest || ""} ${S.own.get(v.id)?.beschreibung || ""} ${modelOf(v.id)}`.toLowerCase();
 /** on the map (border shuttles: with a train always, without one like the idle locos)  @param {any} v */
 const isOn = v => { const g = groupOf(v); return g === "shuttle" ? v.kind === "freight" || S.on.idle || S.on.shuttle : S.on[g]; };
-const visible = () => S.vehicles.filter(v => (isOn(v) || v.id === S.sel) && (!S.q || searchText(v).includes(S.q)));
+/** the vehicles at the shown moment: that of the slider of the opened vehicle, else that of the time bar */
+const shown = () => S.past ? S.past.vehicles : S.vehicles;
+const visible = () => shown().filter(v => (isOn(v) || v.id === S.sel) && (!S.q || searchText(v).includes(S.q)));
 
 // ---------------------------------------------------------------- map
 const map = await createMap({ container: "map", center: cfg.center, zoom: cfg.zoom, ormStyleUrl: API + "ormstyle.json",
@@ -123,10 +127,30 @@ const bar = new Trackbar({
     if (live && S.sel && tb.mode !== "live") tb.goLive();
   },
   moment: () => S.live ? null : S.ts,
-  onOthers: show => vehicles.show(show),   // slider at another time than the map: the other trains would only confuse
-  onMove: () => renderDetail(),
+  // slider at another time than the map: the other vehicles follow it
+  onOthers: same => { S.past = same ? null : { ts: null, vehicles: bar.ts ? S.vehicles : [] }; render(); },
+  onMove: () => { renderDetail(); followSlider(); },
   onWindow: (day, range) => { tb.setHashParam("day", day); tb.setHashParam("days", range === 1 ? null : range); },
 });
+
+/** Load all vehicles for the moment of the slider: one request at a time, always for the newest position. */
+let following = false;
+async function followSlider() {
+  if (following) return;
+  following = true;
+  try {
+    while (S.past && bar.ts && bar.ts !== S.past.ts) {
+      const ts = bar.ts;
+      /** @type {any[]} */
+      let list = [];
+      try { list = (await api(`api/state?ts=${ts}`)).trains; } catch (e) { console.warn("vehicles of that moment not loaded", e); }
+      if (!S.past) break;                        // live again in the meantime
+      S.past = { ts, vehicles: list };
+      render();
+      await new Promise(r => setTimeout(r, bar.playing ? 1000 : 120));
+    }
+  } finally { following = false; }
+}
 
 // ---------------------------------------------------------------- side list
 const list = sideList({
@@ -164,13 +188,13 @@ const detail = new Detail({
  * @param {string} key @param {{day?: string|null, range?: number, fit?: boolean}} [o]
  */
 function select(key, o = {}) {
-  const past = !S.live && S.ts && !o.day;      // the global time bar is in the past: stay at that moment
+  const at = o.day ? null : S.past ? bar.ts : S.live ? null : S.ts;      // in the past: stay at that moment
   S.sel = key; S.info = null;
   tb.stopPlay(); tb.keysOff = true;
   renderDetail();
   tb.setHashParam("loco", key);                // after renderDetail: opening adds the history entry for the back button
   render();
-  return bar.open(key, { range: o.range, fit: o.fit, img: imgOf(key), day: past ? T.isoDay(S.ts) : o.day, at: past ? S.ts : null });
+  return bar.open(key, { range: o.range, fit: o.fit, img: imgOf(key), day: at ? T.isoDay(at) : o.day, at });
 }
 
 /** the live position of the selected vehicle goes on its track without a request */
@@ -290,7 +314,8 @@ async function refreshLocos() {
 // ---------------------------------------------------------------- render
 function render() {
   const vis = visible();
-  vehicles.set(vis.map(v => {
+  // in the past the marker of the track stands for the opened vehicle
+  vehicles.set(vis.filter(v => !S.past || v.id !== S.sel).map(v => {
     const g = groupOf(v), own = S.own.get(v.id), look = LOOK[g];
     return { key: v.id, lat: v.lat, lon: v.lon, img: imgOf(v.id), label: v.number || shortNo(v.id), smoke: isDiesel(v.id), ...look,
       ...(v.id === S.sel ? { opacity: 1, scale: Math.max(look.scale, 0.8) } : {}),
@@ -302,7 +327,7 @@ function render() {
   list.select(S.sel);
   /** @type {Record<string, number>} */
   const counts = {};
-  for (const v of S.vehicles) counts[groupOf(v)] = (counts[groupOf(v)] || 0) + 1;
+  for (const v of shown()) counts[groupOf(v)] = (counts[groupOf(v)] || 0) + 1;
   S.freightN = counts.freight || 0;
   const chips = [...SWITCHES, SHUTTLE].map(g => ({ key: g.key, label: `${g.label} ${counts[g.key] || 0}`, on: S.on[g.key], title: g.title }));
   const toggle = (/** @type {string} */ k) => { S.on[k] = !S.on[k]; st.set("show-" + k, S.on[k]); render(); renderLocos(); };
@@ -312,6 +337,7 @@ function render() {
 }
 function renderStatus() {
   if (S.error) return setStatus(`<span class="vlate">${esc(S.error)}</span> · retrying`, S.live);
+  if (S.past?.ts) { $("status").classList.remove("paused"); return setStatus(`History · ${T.dayHm(S.past.ts)}`, false); }
   if (S.live && S.paused) { setStatus("Paused (no activity) · move the mouse or tap to resume", true); $("status").classList.add("paused"); return; }
   $("status").classList.remove("paused");
   if (!S.live) return setStatus(S.ts ? `History · ${T.dayHm(S.ts)}` : "History · no data for this day", false);

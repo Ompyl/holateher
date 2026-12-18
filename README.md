@@ -10,7 +10,8 @@ Site: https://ompyl.github.io/holateher/ (also https://spi.tail1bef37.ts.net/hol
   own list); passenger trains and all other vehicles can be switched on.
 - **Time bar**: any moment since the recording started, play / step, calendar.
 - **Click a train**: its last 24 h (or this train / 3 / 7 / 14 days) coloured by speed, with stops, direction arrows and the
-  trains it ran; slider and playback (1x–100x) over its way. Link: `?loco=<EVN>[&days=3][&day=2026-12-15]`.
+  trains it ran; slider and playback (1x–100x) over its way, all
+  other vehicles are shown at that moment too. Link: `?loco=<EVN>[&days=3][&day=2026-12-15]`.
   Keys: Space play, ← → step, A D day, Q E playback speed, L live, Esc close.
 - **List / Locos**: searchable list of what is on the map; table of every freight loco with last freight train, number of freight runs, state now;
   export as CSV for Excel.

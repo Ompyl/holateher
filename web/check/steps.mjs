@@ -42,7 +42,7 @@ export default async function (page, { shot, fail, idle }) {
   if (!shade.length || shade.some(c => c.includes("interpolate"))) fail("tunnel shade missing or mixed with another colour");
 
   // the selected vehicle has a pulsing glow (its image changes)
-  const glow = () => page.evaluate(() => { const i = /** @type {any} */ (window).__map.getImage("rm-pulse-2f8dff"); return i ? i.data.data.reduce((n, x, k) => (n * 31 + x + k) % 1e9, 7) : 0; });
+  const glow = () => page.evaluate(() => { const i = /** @type {any} */ (window).__map.getImage("rm-pulse-ff3b3b"); return i ? i.data.data.reduce((n, x, k) => (n * 31 + x + k) % 1e9, 7) : 0; });
   const g0 = await glow(); await wait(400);
   if (!g0 || await glow() !== g0) fail("glow missing, or it moves although nothing is selected");
   await page.locator("#menuBtn").click(); await page.locator("#list .row").first().click(); await wait(800);
@@ -126,12 +126,28 @@ export default async function (page, { shot, fail, idle }) {
   if (trackLen < 2) fail(`track has only ${trackLen} points`);
   await page.keyboard.press("ArrowLeft"); await wait(300);
   if (await page.locator("#trackbar .live.on").count()) fail("still live after a step back");
-  if (await layer("vehicles") !== "none") fail("other vehicles still shown in the past");
+  // the other vehicles follow the slider; the opened one is only the marker of its track
+  const follows = async (/** @type {string} */ what) => {
+    await page.waitForFunction(() => { const w = /** @type {any} */ (window); return w.__S.past?.ts === w.__bar.ts; }, null, { timeout: 5000 }).catch(() => {});
+    await wait(300);
+    const r = await page.evaluate(async () => {
+      const w = /** @type {any} */ (window), P = w.__S.past, want = (await (await fetch(`api/state?ts=${w.__bar.ts}`)).json()).trains;
+      const pos = (/** @type {any[]} */ l) => l.map(v => `${v.id} ${v.lat} ${v.lon}`).sort().join("|");
+      const onMap = w.__map.getSource("vehicles").serialize().data.features.map((/** @type {any} */ f) => f.properties.key);
+      return { ts: P?.ts === w.__bar.ts, same: !!P && pos(P.vehicles) === pos(want), n: onMap.length, sel: onMap.includes(w.__S.sel) };
+    });
+    if (!r.ts || !r.same || !r.n || r.sel) fail(`other vehicles do not follow the slider (${what}): ${JSON.stringify(r)}`);
+  };
+  await follows("step back");
+  if (!(await page.locator("#status.hist").count())) fail("status does not show the moment of the slider");
+  await page.evaluate(() => { const b = /** @type {any} */ (window).__bar; for (let i = 0; i < 30; i++) b.to(Math.round(b.points.length * i / 60)); });
+  await follows("slider dragged");
   if (!/km\/h|standing/.test(await page.locator("#trackbar .info").innerText())) fail("no speed at the slider");
   await shot("04-past");
   await page.keyboard.press("l"); await wait(300);
   if (!(await page.locator("#trackbar .live.on").count())) fail("L did not go back to live");
-  if (await layer("vehicles") !== "visible") fail("vehicles still hidden in live mode");
+  if (await layer("vehicles") !== "visible") fail("vehicles hidden in live mode");
+  if (await page.evaluate(() => /** @type {any} */ (window).__S.past)) fail("vehicles still from the past in live mode");
 
   // playback from the end starts at the beginning and moves; speed button steps
   await page.keyboard.press("Space"); await wait(900);
@@ -172,9 +188,10 @@ export default async function (page, { shot, fail, idle }) {
   if (await page.evaluate(() => /** @type {any} */ (window).__S.ts) !== t0) fail("opening a vehicle in the past moved the global time");
   if (await layer("vehicles") !== "visible") fail("a click in the past hid the other vehicles");
   await page.keyboard.press("ArrowLeft"); await wait(200);
-  if (await layer("vehicles") !== "none") fail("other vehicles still shown after moving the slider in the past");
+  await follows("from the history");
   await page.keyboard.press("ArrowRight"); await wait(200);
   if (await layer("vehicles") !== "visible") fail("vehicles not back at the moment of the map");
+  if (await page.evaluate(() => /** @type {any} */ (window).__S.past)) fail("not back at the moment of the map");
   // the same for one that has been standing all the time (no stored point at that moment)
   const still = await page.evaluate(async () => {
     const w = /** @type {any} */ (window), at = w.__S.ts;
@@ -197,6 +214,20 @@ export default async function (page, { shot, fail, idle }) {
   await page.keyboard.press("Escape"); await wait(400);
   if (await seen("#detail")) fail("Esc did not close the vehicle");
   if (!(await page.locator("#timebar .live.on").count())) fail("not live after closing");
+
+  // live map, slider in the past: another vehicle clicked there opens at the same moment, closing brings the present back
+  await open();
+  await page.evaluate(() => { const b = /** @type {any} */ (window).__bar; b.to(Math.round(b.points.length / 2)); });
+  await follows("before the click");
+  const was = await page.evaluate(() => ({ ts: /** @type {any} */ (window).__bar.ts, sel: /** @type {any} */ (window).__S.sel }));
+  if (!(await page.locator("#list .row").first().isVisible())) { await page.locator("#menuBtn").click(); await wait(300); }
+  await page.locator("#list .row:not(.sel):not(.on)").nth(1).click(); await wait(1500);
+  const now = await page.evaluate(() => { const w = /** @type {any} */ (window); return { ts: w.__bar.ts, sel: w.__S.sel, live: w.__bar.live }; });
+  if (now.sel === was.sel || now.live || now.ts !== was.ts) fail(`vehicle clicked in the past: ${JSON.stringify([was, now])}`);
+  await follows("other vehicle");
+  await shot("05-past-all");
+  for (let i = 0; i < 3 && await seen("#detail"); i++) { await page.keyboard.press("Escape"); await wait(300); }
+  if (await page.evaluate(() => /** @type {any} */ (window).__S.past)) fail("past vehicles still shown after closing");
 
   // more vehicles: passenger trains in the header, others in the list
   const n0 = await page.locator("#list .row").count();

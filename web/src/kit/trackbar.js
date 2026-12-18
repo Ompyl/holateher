@@ -27,7 +27,7 @@ export class Trackbar {
    *   points: [ts, lat, lon, bearing, moving, run, ...] (lat null = not in the feed); runs: run id -> anything for runLabel;
    *   days: ISO days with data; onLive(false): the slider shows the past (hide the live vehicles);
    *   moment: time of the vehicles the app shows on the map; onOthers(show): the slider is at that time (or live), so the
-   *   other vehicles fit; false: slider moved away or playing;
+   *   other vehicles fit; false: slider moved away or playing (hide them, or load them for bar.ts in onMove);
    *   onWindow: day / range changed (put them into the address)
    */
   constructor(o) {
@@ -36,7 +36,7 @@ export class Trackbar {
     this.key = null; this.day = null; this.range = 1;
     this.points = []; this.runs = {}; this.t = analyseTrack([]); this.trains = []; this.days = [];
     this.cur = 0; this.live = true; this.playing = false; this.seq = 0;
-    this.others = true; this.opening = false;
+    this.others = true; this.opening = false; this.openAt = /** @type {number|null} */ (null);
     this.speed = SPEEDS.includes(o.store.get("playSpeed", 8)) ? o.store.get("playSpeed", 8) : 8;
     this.render();
     this.bind();
@@ -126,6 +126,7 @@ export class Trackbar {
     this.points = []; this.runs = {}; this.days = [];
     this.range = RANGES.some(r => r[0] === opt.range) ? opt.range : 1;   // every vehicle starts with 24 h unless told otherwise
     this.day = opt.day && opt.day < T.today() ? opt.day : null;
+    this.openAt = opt.at ?? null;
     this.opening = opt.at != null;       // until the track is here: not live, although there are no points yet
     this.setLive(this.day == null && opt.at == null);
     this.build();
@@ -222,7 +223,7 @@ export class Trackbar {
     if (!pts.length) {
       this.o.layer.marker(null);
       this.setLive(!this.day && !this.opening);
-      this.setOthers(this.live || this.opening);
+      this.setOthers(this.live || (this.opening && this.openAt === this.o.moment?.()));
       u.time.textContent = "–";
       u.info.textContent = this.day ? "No positions on this day." : "No positions in this time.";
       return;

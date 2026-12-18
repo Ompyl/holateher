@@ -1,6 +1,6 @@
 {
-    "version":  "1.10.0",
-    "commit":  "709922a+dirty",
+    "version":  "1.10.1",
+    "commit":  "44684b2+dirty",
     "updated":  "2026-12-18",
     "files":  {
                   "deploy/app.service":  "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
@@ -30,7 +30,7 @@
                   "web/src/kit/symbols.js":  "3225b39b93a3d6c25901d508683b62827113df1b0f543067a05d73382db297af",
                   "web/src/kit/timebar.js":  "807077e894c1410cfa93fb04a79721e43b731ad303d370f731b66ad116ebc893",
                   "web/src/kit/track.js":  "5ff012eedd95458f843789a2b8bc4f53683ba59617d289abd0d24a11c07354d1",
-                  "web/src/kit/trackbar.js":  "2e0ab8caa6eadc3a189ebb5d215f9857c73951bb0f7c38f968e805e70ec758fd",
+                  "web/src/kit/trackbar.js":  "04d6d6ea90a16be08efbcada5c0d40064d80ea594085036f58eac7261c2f8e77",
                   "web/src/kit/trains.js":  "1c96200a776de4fde7cbf63f5947b6bb80e121f0f2b9a07a26c658a0ada38cde",
                   "web/src/kit/util.js":  "2549e3ab1261819f59eb8f6d094b7219ec935be2644693f30555a1f5747f95fa"
               }
