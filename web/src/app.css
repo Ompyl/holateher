@@ -97,6 +97,9 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .cam-video.ready .pic span, .cam-video iframe.early ~ span { display:none; }
 .cam-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; opacity:0; }
 .cam-video iframe.ready, .cam-video iframe.early { opacity:1; }
+.cam-video.hls .pic { aspect-ratio:4/3; } .cam-video.hls .past { display:none; }
+.cam-video video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; pointer-events:none; } .cam-video video.ready { opacity:1; }
+.cam-video .credit { padding:6px 10px; background:var(--bg); font-size:13px; color:var(--muted); } .cam-video .credit a { color:var(--accent); }
 .cam-video .past { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--bg); }
 .cam-video .past input { flex:1; min-width:0; margin:0; accent-color:var(--accent); }
 .cam-video .past b { min-width:54px; text-align:right; white-space:nowrap; font-size:14px; font-variant-numeric:tabular-nums; } .cam-video .past b.on { color:#ff6b6b; }

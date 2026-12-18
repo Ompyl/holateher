@@ -8,7 +8,8 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": { "hls.js/light": ["./src/hls.d.ts"] }
   },
   "include": ["src/**/*.js", "src/env.d.ts"]
 }

@@ -41,7 +41,7 @@ page.on("console", m => { if (m.type() === "error") report.errors.push(`console:
 page.on("pageerror", e => report.errors.push(`page: ${e.message}`));
 page.on("requestfailed", r => {
   const u = r.url();
-  if (!/openfreemap|openrailwaymap|tile/.test(u) || r.failure()?.errorText !== "net::ERR_ABORTED") report.failedRequests.push(`${r.failure()?.errorText} ${u}`);
+  if (!/openfreemap|openrailwaymap|tile|\.m3u8|\.ts(\?|$)/.test(u) || r.failure()?.errorText !== "net::ERR_ABORTED") report.failedRequests.push(`${r.failure()?.errorText} ${u}`);
 });
 page.on("response", r => { if (r.status() >= 400) report.failedRequests.push(`${r.status()} ${r.url()}`); });
 await page.addInitScript(() => {

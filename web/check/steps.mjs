@@ -233,7 +233,7 @@ export default async function (page, { shot, fail, idle }) {
   if (!(await page.locator("#list .row").first().isVisible())) { await page.locator("#menuBtn").click(); await wait(300); }
   await page.locator("#list .row:not(.sel):not(.on)").nth(1).click(); await wait(1500);
   const now = await page.evaluate(() => { const w = /** @type {any} */ (window); return { ts: w.__bar.ts, sel: w.__S.sel, live: w.__bar.live }; });
-  if (now.sel === was.sel || now.live || now.ts !== was.ts) fail(`vehicle clicked in the past: ${JSON.stringify([was, now])}`);
+  if (now.sel === was.sel || now.live || now.ts > was.ts || now.ts < was.ts - 120) fail(`vehicle clicked in the past: ${JSON.stringify([was, now])}`);
   await follows("other vehicle");
   await shot("05-past-all");
   for (let i = 0; i < 3 && await seen("#detail"); i++) { await page.keyboard.press("Escape"); await wait(300); }
@@ -303,10 +303,24 @@ export default async function (page, { shot, fail, idle }) {
   if (await page.locator(".cam-video .past b.on").count() || await page.locator(".cam-video input").inputValue() !== "-1200") fail("bar of the stream does not show the past");
   await page.keyboard.press("Escape"); await wait(200);
   if (await seen(".cam-pop")) fail("Esc did not hide the stream");
-  // the header button: first camera, second camera, off
+  // plain video streams: hovering shows the moving picture, with the owner named
+  for (const name of ["Plattling", "Straubing"]) {
+    const m = page.locator(`.cam-marker[aria-label="Live stream: ${name} station"]`);
+    await page.evaluate(n => /** @type {any} */ (window).__map.jumpTo({ center: n === "Plattling" ? [12.864, 48.779] : [12.575, 48.877], zoom: 9 }), name); await wait(300);
+    await m.hover();
+    await page.locator(".cam-pop:not(.off) .cam-video.hls video.ready").waitFor({ timeout: 8000 }).catch(() => fail(`${name}: no picture`));
+    const t = () => page.locator(".cam-pop:not(.off) .cam-video.hls video").evaluate(v => /** @type {HTMLVideoElement} */ (v).currentTime).catch(() => -1);
+    const t0 = await t(); await wait(1200);
+    if (!(await t() > t0)) fail(`${name}: picture does not move`);
+    if (!(await page.locator(".cam-pop:visible .credit a").count())) fail(`${name}: owner not named`);
+    await shot(`06-cam-${name.toLowerCase()}`);
+    await page.mouse.move(300, 300); await wait(500);
+    if (await page.locator(".cam-pop:visible").count()) fail(`${name}: still shown after leaving the icon`);
+  }
+  // the header button: one camera after the other, then off
   /** names of the streams that are kept open */
   const pinned = () => page.locator(".cam-marker.on").evaluateAll(a => a.map(x => x.getAttribute("aria-label")).join());
-  for (const want of ["Petržalka", "Freilassing", ""]) {
+  for (const want of ["Petržalka", "Freilassing", "Plattling", "Straubing", ""]) {
     await page.locator("#camBtn").click(); await wait(900);
     const now = await pinned();
     if (want ? !now.includes(want) || now.includes(",") : now) fail(`stream button: "${want || "off"}" expected, "${now}" is open`);

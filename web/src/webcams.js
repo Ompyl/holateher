@@ -1,5 +1,6 @@
 // Live streams of stations: an icon on the map; hovering it shows the video right there, a click keeps it open
-// (the header button goes through all of them, then off). A slider goes back in time (YouTube keeps the last 12 hours). Nothing is loaded from YouTube before that.
+// (the header button goes through all of them, then off). A slider goes back in time (YouTube keeps the last 12 hours). Nothing is loaded from the
+// cameras before that. Plain video streams (hls) have no slider and none of the trouble below.
 //
 // Only the picture is wanted: the player gets no pointer events (no buttons on hover), and as YouTube shows its title and
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
@@ -13,19 +14,21 @@
 import { $, esc, onEsc } from "./kit/util.js";
 import { maplibregl } from "./kit/basemap.js";
 
+/** video: YouTube id; hls: address of a plain video stream (no going back), page = the owner's own page, credit = its name
+ *  @type {Array<{name: string, lat: number, lon: number, timezone: string, video?: string, hls?: string, page?: string, credit?: string}>} */
 const CAMS = [
   { name: "Bratislava-Petržalka station", lat: 48.12218, lon: 17.0981, video: "SXt2_-luUr8", timezone: "Europe/Bratislava" },   // on the Vienna Gate tower
   { name: "Freilassing station", lat: 47.837859, lon: 12.970909, video: "0MlyBggb_Vo", timezone: "Europe/Berlin" },
-];
-// Owners that do not allow embedding without permission (DegNet says so in its FAQ): only a link to their own page.
-const LINKS = [
-  { name: "Plattling station", lat: 48.779482, lon: 12.864016, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla" },
-  { name: "Straubing station", lat: 48.87688, lon: 12.574926, url: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=srb" },
+  // DegNet GmbH allowed the embedding (2026-12-18), named and linked below the picture
+  { name: "Plattling station", lat: 48.779482, lon: 12.864016, hls: "https://live22.deg.net/27/live.m3u8", timezone: "Europe/Berlin",
+    page: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla", credit: "webcam.deg.net" },
+  { name: "Straubing station", lat: 48.87688, lon: 12.574926, hls: "https://live22.deg.net/29/live.m3u8", timezone: "Europe/Berlin",
+    page: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=srb", credit: "webcam.deg.net" },
 ];
 const JUMP_ZOOM = 8;                            // the header button zooms in at least this far
 const YT = "https://www.youtube-nocookie.com";
 const BUTTONS_GONE_MS = 4000;
-const KEEP_MS = 60000;                          // hidden: goes on for a while, the next hover shows it at once
+const KEEP_MS = 60000, KEEP_HLS_MS = 10000;                          // hidden: goes on for a while, the next hover shows it at once
 const LEAVE_MS = 250, LEAVE_WINDOW_MS = 5000;   // mouse left the video / left the whole page (other window, other tab)
 const BACKGROUND_MS = 5000;                     // page in the background: plays on for so long
 const FAIL_MS = 20000;                          // a jump that shows nothing by then is given up
@@ -80,6 +83,34 @@ function player(box, cam, ago, onClean) {
   };
 }
 
+/**
+ * The same for a plain video stream: nothing on top of the picture, so it shows as soon as it plays.
+ * @param {HTMLElement} box @param {typeof CAMS[0]} cam @param {() => void} onClean
+ */
+function hlsPlayer(box, cam, onClean) {
+  const v = document.createElement("video");
+  v.muted = v.autoplay = v.playsInline = true; v.title = `Live stream: ${cam.name}`;
+  let hls = /** @type {any} */ (null), gone = false;
+  const text = (/** @type {string} */ t) => { const s = box.querySelector("span"); if (s) s.textContent = t; };
+  text("Live stream starts…");
+  v.addEventListener("playing", () => { v.classList.add("ready"); onClean(); }, { once: true });
+  box.prepend(v);
+  import("hls.js/light").then(({ default: Hls }) => {
+    if (gone) return;
+    if (!Hls.isSupported()) { v.src = cam.hls || ""; return; }       // iPhone: plays it by itself
+    hls = new Hls({ startLevel: 0, capLevelToPlayerSize: true, maxBufferLength: 12 });
+    hls.on(Hls.Events.ERROR, (/** @type {any} */ _e, /** @type {any} */ d) => { if (d.fatal) { hls.destroy(); text("No picture at the moment"); } });
+    hls.loadSource(cam.hls); hls.attachMedia(v);
+  }).catch(() => text("No picture at the moment"));
+  return {
+    ago: 0, info: /** @type {any} */ ({}),
+    silent() {},
+    pause() { v.pause(); hls?.stopLoad(); },
+    play() { hls?.startLoad(); v.play().catch(() => {}); },
+    remove() { gone = true; hls?.destroy(); v.remove(); },
+  };
+}
+
 /** @param {string} label */
 function icon(label) {
   const b = document.createElement("button");
@@ -96,8 +127,10 @@ export function initWebcams(map) {
     let ago = 0;                                                   // wanted position, seconds back
     let cur = /** @type {ReturnType<typeof player>|null} */ (null), next = /** @type {typeof cur} */ (null);
     const el = document.createElement("div");
-    el.className = "cam-video";
-    el.innerHTML = `<div class="pic" title="${esc(cam.name)}: open the stream on YouTube"><span>Live stream starts…</span></div>
+    const page = cam.page || `https://www.youtube.com/watch?v=${cam.video}`;
+    el.className = cam.hls ? "cam-video hls" : "cam-video";
+    el.innerHTML = `<div class="pic" title="${esc(cam.name)}: open ${cam.credit ? esc(cam.credit) : "the stream on YouTube"}"><span>Live stream starts…</span></div>
+      ${cam.credit ? `<div class="credit">${esc(cam.name)} · <a href="${esc(page)}" target="_blank" rel="noopener">${esc(cam.credit)}</a></div>` : ""}
       <div class="past"><input type="range" min="${-WINDOW_S}" max="0" step="60" value="0" aria-label="Go back in the stream, up to 12 hours"><b></b></div>`;
     const pic = /** @type {HTMLElement} */ (el.querySelector(".pic"));
     const slider = /** @type {HTMLInputElement} */ (el.querySelector("input")), label = /** @type {HTMLElement} */ (el.querySelector("b"));
@@ -114,12 +147,13 @@ export function initWebcams(map) {
     function load() {
       next?.remove();
       clearTimeout(fail);
-      const p = next = player(pic, cam, ago, () => {
+      const clean = () => {
         if (next !== p) return;
         clearTimeout(fail);
         cur?.remove(); cur = p; next = null; frozen = false;
         el.classList.add("ready"); renderBar();
-      });
+      };
+      const p = next = cam.hls ? hlsPlayer(pic, cam, clean) : player(pic, cam, ago, clean);
       fail = window.setTimeout(() => {
         if (next !== p || !cur) return;       // the very first start may take as long as it needs
         p.remove(); next = null; ago = cur.ago; renderBar();
@@ -171,7 +205,7 @@ export function initWebcams(map) {
           pop.addTo(map); load();
         }   // moving an iframe in the page would reload it: the popup stays
       } else if (ago) unload();                          // the next hover starts live again
-      else stop = window.setTimeout(unload, KEEP_MS);
+      else stop = window.setTimeout(unload, cam.hls ? KEEP_HLS_MS : KEEP_MS);
       pop.getElement()?.classList.toggle("off", !on);
     }
     /** @param {boolean} on */
@@ -194,7 +228,7 @@ export function initWebcams(map) {
     b.removeAttribute("title");               // the video itself comes up on hover
     b.addEventListener("click", e => { e.stopPropagation(); pin(!pinned); });
     for (const x of [b, el]) { x.addEventListener("pointerenter", enter); x.addEventListener("pointerleave", out); }
-    pic.addEventListener("click", () => window.open(`https://www.youtube.com/watch?v=${cam.video}`, "_blank", "noopener"));
+    pic.addEventListener("click", () => window.open(page, "_blank", "noopener"));
     el.addEventListener("click", e => e.stopPropagation());
     slider.addEventListener("pointerdown", () => { if (!pinned) pin(true); });      // whoever goes back wants it to stay open
     slider.addEventListener("input", () => { ago = -slider.value; renderBar(); });
@@ -205,12 +239,6 @@ export function initWebcams(map) {
     map.on("click", () => { if (pinned) pin(false); });
     return { cam, pin, isPinned: () => pinned };
   });
-
-  for (const l of LINKS) {
-    const b = icon(`${l.name}: open the live picture (new tab)`);
-    b.addEventListener("click", e => { e.stopPropagation(); window.open(l.url, "_blank", "noopener"); });
-    new maplibregl.Marker({ element: b }).setLngLat([l.lon, l.lat]).addTo(map);
-  }
 
   btn.addEventListener("click", () => {
     const i = cams.findIndex(c => c.isPinned()), next = cams[i + 1];
