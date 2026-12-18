@@ -142,7 +142,8 @@ export function initWebcams(map) {
     const clock = (/** @type {number} */ ms) => new Date(ms).toLocaleTimeString("en-GB", { timeZone: cam.timezone, hour: "2-digit", minute: "2-digit" });
     function renderBar() {
       slider.value = String(-ago);
-      label.textContent = (ago ? clock(Date.now() - ago * 1000) : "Live") + (next && cur && cur.ago !== ago ? " …" : "");
+      label.textContent = ago ? clock(Date.now() - ago * 1000) : "Live";
+      label.classList.toggle("wait", !!(next && cur && cur.ago !== ago));      // still the old picture
       label.classList.toggle("on", !ago);
     }
     /** load the wanted position behind the running picture */

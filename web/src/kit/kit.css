@@ -196,3 +196,5 @@ header .brand span { color:var(--brand); }
   #trackbar .seg button { flex:1; padding:5px 4px; font-size:12px; }
   #trackbar .info { margin-left:auto; }
 }
+
+.rm-copied { position:fixed; left:50%; top:90px; transform:translateX(-50%); z-index:60; padding:8px 14px; border-radius:8px; background:#15191bee; color:#fff; font-size:14px; pointer-events:none; }

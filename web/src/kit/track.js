@@ -172,14 +172,14 @@ export function trackLayer(map, o) {
   add({ id: `${id}-gap`, type: "line", source: id, filter: ["get", "gap"],
     paint: { "line-color": "#dfe7ea", "line-width": ways(0.42), "line-dasharray": [1.5, 2] } });
   // the part after the slider: flat line ends, round ones would overlap and show as beads when translucent
-  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: ["all", solid, ["<", part, 2]],
+  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: ["all", solid, ["get", "top"], ["<", part, 2]],
     paint: { "line-color": ["case", ["==", part, 0], "#000", colors(0.1)], "line-width": ways(["match", part, 0, EDGE * 0.8, 0.75]), "line-offset": ways(["*", OFF, side]), "line-opacity": 0 } });
   add({ id: `${id}-line`, type: "line", source: id, layout: { ...round, "line-sort-key": ["get", "z"] }, filter: solid,
     paint: { "line-color": ["match", part, 0, "#000", 1, colors(0.45), colors(0)], "line-width": ways(["match", part, 0, EDGE, 1, 1, 0.9]),
              "line-blur": ways(["match", part, 2, 0.45, 0]), "line-offset": ways(["*", OFF, side]) } });
   const arrow = /** @type {[number, number]} */ ([0.62, 0.95]), sizeAt = (/** @type {number} */ z) => arrow[0] + (arrow[1] - arrow[0]) * Math.min(1, (z - 6) / 8);
   const shift = (/** @type {number} */ z) => { const y = OFF * widthAt(z) / sizeAt(z); return ["match", side, 1, ["literal", [0, y]], -1, ["literal", [0, -y]], ["literal", [0, 0]]]; };
-  add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, ["==", part, 1], [">", ["get", "kmh"], 5]],
+  add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, ["==", part, 1], ["in", side, ["literal", [-1, 0, 1]]], [">", ["get", "kmh"], 5]],
     layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "rm-chevron", "icon-size": zoomW(...arrow),
               "icon-offset": ["interpolate", ["linear"], ["zoom"], ...[8, 9, 11, 14, 15, 16].flatMap(z => [z, shift(z)])],
               "icon-allow-overlap": true, "icon-rotation-alignment": "map" } });
@@ -205,24 +205,22 @@ export function trackLayer(map, o) {
     layout: { "icon-image": img, "icon-size": zoomW(0.64, 1.2), "icon-allow-overlap": true, "icon-ignore-placement": true } });
 
   const src = (/** @type {string} */ s) => /** @type {any} */ (map.getSource(s));
-  let shown = NaN, imgSeq = 0, timer = 0;
-  let track = /** @type {ReturnType<typeof analyseTrack>|null} */ (null), laid = NaN;
-  /** Ways into the map. Which passes count as the newest depends on the slider. */
-  function draw() {
-    clearTimeout(timer); timer = 0; laid = shown;
-    const t = track;
+  let shown = NaN, imgSeq = 0;
+  /** Ways into the map: their place is the same for every position of the slider. @param {ReturnType<typeof analyseTrack>|null} t */
+  function draw(t) {
     if (!t) return src(id).setData(EMPTY);
     const feature = (/** @type {object} */ properties, /** @type {any} */ coordinates) => ({ type: "Feature", properties, geometry: { type: "LineString", coordinates } });
+    const laid = layTracks(t), from = new Map(), to = new Map();
+    for (const l of laid) { if (!from.has(l.k)) from.set(l.k, l.coords[0]); to.set(l.k, l.coords[l.coords.length - 1]); }
     src(id).setData({ type: "FeatureCollection", features: [
-      ...t.pieces.filter(p => p.gap).map(p => feature({ gap: true, i: p.j - 1 }, [t.coords[p.i], t.coords[p.j]])),
-      ...layTracks(t, shown).flatMap(l => [0, 1, 2].map(part => feature({ gap: false, part, side: l.side, z: 3 * l.order + part,
+      ...t.pieces.flatMap((p, k) => p.gap ? [feature({ gap: true, i: p.j - 1 }, [to.get(k - 1) || t.coords[p.i], from.get(k + 1) || t.coords[p.j]])] : []),
+      ...laid.flatMap(l => [0, 1, 2].map(part => feature({ gap: false, part, side: l.side, top: l.top, z: 3 * l.order + part,
         kmh: t.pieces[l.k].kmh, i: t.pieces[l.k].j - 1 }, l.coords)))] });
   }
   const api = {
     /** @param {ReturnType<typeof analyseTrack>|null} t @param {{minStopS?: number}} [opt] */
     set(t, opt = {}) {
-      track = t;
-      draw();
+      draw(t);
       src(`${id}-stops`).setData(t ? { type: "FeatureCollection", features: t.stops.filter(s => s.s >= (opt.minStopS || 0)).map(s => ({ type: "Feature",
         properties: { min: s.s / 60, short: durText(s.s), long: `${o.hm(t.times[s.i0])}–${o.hm(t.times[s.i1])} (${durText(s.s)})` },
         geometry: { type: "Point", coordinates: s.at } })) } : EMPTY);
@@ -231,7 +229,6 @@ export function trackLayer(map, o) {
     cursor(i) {
       if (i === shown) return;
       shown = i;
-      if (track && !timer) timer = window.setTimeout(() => { timer = 0; if (shown !== laid) draw(); }, 700);   // not for every step of the playback
       const op = (/** @type {number} */ a, /** @type {number} */ b) => /** @type {any} */ (i === Infinity ? a : ["case", ["<", ["get", "i"], i], a, b]);
       map.setPaintProperty(`${id}-line`, "line-opacity", op(1, 0));
       map.setPaintProperty(`${id}-later`, "line-opacity", op(0, 0.45));

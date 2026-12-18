@@ -54,23 +54,30 @@ assert.ok(analyseTrack([M(0, 0), M(30, 900), M(60, 900), M(90, 2700), M(120, 360
 assert.deepEqual(at([M(0, 0), M(30, 900), M(60, 900, 0), M(90, 1000), M(120, 1300)]), [0, 900, 900, 1000, 1300], "stop");
 assert.deepEqual(at([M(0, 900), M(30, 900), M(60, 1000)]), [900, 900, 1000], "slow start");
 
-// lanes.js: ways over each other lie side by side, at most two, the newest is never left out
+// lanes.js: ways over each other lie side by side, in two lanes, the place does not depend on the slider
 const way = (...runs) => {                       // each run: metres to the east at every step, with its own offset to the north
   let ts = 0;
   return analyseTrack(runs.flatMap(([m0, m1, n = 0, step = 500]) => Array.from({ length: Math.round(Math.abs(m1 - m0) / step) + 1 }, (_, i) =>
     [ts += 30, 47 + n / 110540, lon(m0 + Math.sign(m1 - m0) * i * step)])));
 };
-const sides = (t, c) => { const n = { "-1": 0, 0: 0, 1: 0 }; for (const l of layTracks(t, c)) n[l.side]++; return n; };
+const sides = t => { const n = { "-1": 0, 0: 0, 1: 0 }; for (const l of layTracks(t)) n[l.side]++; return n; };
+/** every piece of the way is there and starts where the one before ends */
+const whole = (t, what) => {
+  const l = layTracks(t), m = (a, b) => Math.hypot((a[0] - b[0]) * 76000, (a[1] - b[1]) * 110540);
+  assert.equal(new Set(l.map(x => x.k)).size, t.pieces.filter(p => !p.gap).length, `${what}: all pieces`);
+  for (let i = 1; i < l.length; i++) if (l[i].k - l[i - 1].k <= 1) assert.ok(m(l[i - 1].coords.at(-1), l[i].coords[0]) < 1, `${what}: connected at piece ${l[i].k}`);
+};
 assert.deepEqual(sides(way([0, 10000])), { "-1": 0, 0: 20, 1: 0 }, "alone: on the centre line");
 assert.equal(sides(way([0, 10000], [10000, 0]))[1], 40, "out and back: both right of their direction");
 const twice = way([0, 10000], [10000, 10000, 3000], [0, 0, 3000], [0, 10000, 20]);
 assert.ok(sides(twice)[1] >= 19 && sides(twice)[-1] >= 19, "twice the same direction: newest right, older left");
-assert.ok(layTracks(twice).filter(l => l.side === -1).every(l => Math.abs(l.coords[0][1] - (47 + 20 / 110540)) < 1e-6), "the older one follows the line of the newest");
-const shunt = way(...Array.from({ length: 10 }, (_, i) => i % 2 ? [3000, 0] : [0, 3000]));
-const kept = layTracks(shunt);
-assert.ok(kept.length >= 12 && kept.length <= 14, `10 times back and forth: two ways are left (${kept.length} of ${shunt.pieces.length} pieces)`);
-assert.equal(kept[kept.length - 1].k, shunt.pieces.length - 1, "the newest one is there");
-assert.ok(layTracks(shunt, 20).some(l => l.k === 18 || l.k === 17), "slider in the past: the way right before it is there");
+assert.ok(layTracks(twice).filter(l => l.side === -1).every(l => Math.abs(l.coords.at(-1)[1] - (47 + 20 / 110540)) < 1e-6), "the older one follows the line of the newest");
+const shunt = way(...Array.from({ length: 10 }, (_, i) => i % 2 ? [3000, 0] : [0, 3000])), laid = layTracks(shunt);
+assert.ok(laid.filter(l => l.top).length <= 14 && laid.at(-1).top, "10 times back and forth: only two ways are on top, the newest too");
+assert.ok(laid.every(l => l.side === 1), "back and forth: always right of the direction");
+const part = way([0, 10000], [10000, 6000, 30]);
+assert.ok(layTracks(part).some(l => l.side > 0 && l.side < 1), "from alone into a lane step by step");
+for (const [t, what] of /** @type {Array<[any, string]>} */ ([[twice, "twice"], [shunt, "shunting"], [part, "partly"]])) whole(t, what);
 const cross = layTracks(analyseTrack([[0, 47, lon(0)], [30, 47, lon(1000)], [60, 47.005, lon(1000)], [90, 47.005, lon(500)], [120, 46.995, lon(500)]]));
 assert.ok(cross.every(l => l.side === 0) && cross.length === 4, "crossing ways stay as they are");
 console.log("unit checks OK");

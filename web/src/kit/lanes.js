@@ -1,24 +1,27 @@
-// Ways that run over each other are laid side by side: at most two, the newest passes; older ones of the same place are left
-// out (shunting back and forth would fill the screen). No map in here, used by track.js.
+// Ways that run over each other are laid side by side in two lanes. No map in here, used by track.js.
 //
-// The newest pass keeps its own geometry and is the centre line. An older pass along it takes over that geometry, so both
-// run parallel without touching: the newest to its right, the older one on the other side.
+// The newest pass keeps its own geometry and is the centre line; older passes along it take over that geometry. Every pass
+// takes the other lane than the next newer one, so the two newest lie side by side and older ones exactly below them. The
+// place of a way does not depend on the time slider: only which ways are visible does (track.js).
 const NEAR_M = 120;              // same railway line: two passes have their points at different places, which cuts curves differently
 const MAX_TURN = Math.cos(40 * Math.PI / 180);
 const CELL_M = 500, MAX_STEPS = 80;
+const ALONE_M = 2000;            // a shorter stretch alone between two shared ones keeps its lane
+const TAPER_M = 500, TAPER = 6;  // from the centre line into a lane: over this length, in so many steps
 
 /**
  * @typedef {{ax: number, ay: number, bx: number, by: number, dx: number, dy: number, len: number, prev: number, next: number,
- *   paired: boolean, taken: Array<[number, number]>}} Seg   part of a centre line; prev / next in time, -1 = end
+ *   paired: boolean, used: Array<[number, number, number]>}} Seg   part of a centre line; prev / next in time, -1 = end;
+ *   used: [from, to, lane] of the passes laid so far, lane 1 = right of the direction of the centre line
  */
 
 /**
  * @param {{coords: Array<[number, number]>, pieces: Array<{i: number, j: number, gap: boolean}>}} t  from analyseTrack
- * @param {number} [cursor]  the pieces up to this point count as the newest, the later ones come after them
- * @returns {Array<{k: number, side: -1|0|1, order: number, coords: Array<[number, number]>}>}  in time order; k = index of
- *   the piece, side: 1 = right of its direction, -1 = left, 0 = alone; order: higher = newer, the same within one stretch
+ * @returns {Array<{k: number, side: number, order: number, top: boolean, coords: Array<[number, number]>}>}  in time order;
+ *   k = index of the piece; side: 1 = right of its direction, -1 = left, 0 = alone, between = on the way into a lane;
+ *   order: higher = newer, the same within one run; top: no newer way on it
  */
-export function layTracks(t, cursor = Infinity) {
+export function layTracks(t) {
   if (!t.coords.length) return [];
   const kx = 111320 * Math.cos(t.coords[0][1] * Math.PI / 180), ky = 110540;
   const xy = t.coords.map(c => [c[0] * kx, c[1] * ky]);
@@ -65,40 +68,87 @@ export function layTracks(t, cursor = Infinity) {
     return null;
   };
 
-  /** @type {Array<{k: number, seg: number, side: -1|0|1, coords: Array<[number, number]>}|null>} */
+  /** @typedef {{k: number, coords: Array<number[]>, parts: Array<[number, number, number]>, same: boolean, own: number, ux: number, uy: number, len: number, side: number, top: boolean}} Laid */
+  /** @type {Array<Laid|null>} */
   const res = new Array(t.pieces.length).fill(null);
-  const own = new Array(t.pieces.length).fill(-1);           // piece -> its centre line segment
-  const all = t.pieces.map((_, k) => k), done = all.filter(k => t.pieces[k].j <= cursor).reverse(), later = all.filter(k => t.pieces[k].j > cursor).reverse();
-  for (const k of [...done, ...later]) {
+  // 1. geometry, newest first: along a centre line that is there, else a new part of one
+  for (let k = t.pieces.length - 1; k >= 0; k--) {
     const p = t.pieces[k];
     if (p.gap) continue;
     const [ax, ay] = xy[p.i], [bx, by] = xy[p.j], len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
     const a = snap(ax, ay, ux, uy), b = a && snap(bx, by, ux, uy), m = b && snap((ax + bx) / 2, (ay + by) / 2, ux, uy);
+    const base = { k, ux, uy, len, side: 0, top: true };
     if (a && b && m) {
-      if (segs[m.s].taken.some(([f0, f1]) => m.f >= f0 && m.f <= f1)) continue;           // already two ways here
       const w = walk(a, b, len * 1.6 + 2 * NEAR_M);
-      for (const [s, f0, f1] of w ? w.parts : /** @type {Array<[number, number, number]>} */ ([[m.s, 0, 1]])) { segs[s].paired = true; segs[s].taken.push([f0, f1]); }
-      const same = w && a.s !== b.s ? w.fwd : segs[m.s].dx * ux + segs[m.s].dy * uy > 0;
-      res[k] = { k, seg: -1, side: same ? -1 : 1, coords: (w ? w.pts : [[a.x, a.y], [b.x, b.y]]).map(q => /** @type {[number, number]} */ ([q[0] / kx, q[1] / ky])) };
+      const parts = w ? w.parts : /** @type {Array<[number, number, number]>} */ ([[m.s, 0, 1]]);
+      for (const [s] of parts) segs[s].paired = true;
+      res[k] = { ...base, own: -1, parts, same: w && a.s !== b.s ? w.fwd : segs[m.s].dx * ux + segs[m.s].dy * uy > 0, coords: w ? w.pts : [[a.x, a.y], [b.x, b.y]] };
       continue;
     }
-    const s = segs.length, next = own[k + 1] ?? -1, prev = own[k - 1] ?? -1;
-    segs.push({ ax, ay, bx, by, dx: ux, dy: uy, len, prev, next, paired: false, taken: [] });
+    const s = segs.length, next = res[k + 1]?.own ?? -1;
+    segs.push({ ax, ay, bx, by, dx: ux, dy: uy, len, prev: -1, next, paired: false, used: [] });
     if (next >= 0) segs[next].prev = s;
-    if (prev >= 0) segs[prev].next = s;
-    own[k] = s;
     for (const c of cells(ax, ay, bx, by)) { const l = grid.get(c); if (l) l.push(s); else grid.set(c, [s]); }
-    res[k] = { k, seg: s, side: 0, coords: [t.coords[p.i], t.coords[p.j]] };
+    res[k] = { ...base, own: s, parts: [[s, 0, 1]], same: true, coords: [[ax, ay], [bx, by]] };
   }
 
-  const out = [];
-  let order = 0, last = null;
+  // 2. runs: without a gap and without turning round
+  /** @type {Laid[][]} */
+  const runs = [];
+  /** @type {Laid|null} */
+  let last = null;
   for (const r of res) {
-    if (!r) { last = null; continue; }
-    if (r.seg >= 0 && segs[r.seg].paired) r.side = 1;
-    if (!last || last.side !== r.side || (last.seg < 0) !== (r.seg < 0)) order++;
-    out.push({ k: r.k, side: r.side, order, coords: r.coords });
+    if (r) { if (last && last.ux * r.ux + last.uy * r.uy > 0) runs[runs.length - 1].push(r); else runs.push([r]); }
     last = r;
   }
+
+  // 3. lanes, newest first: one for a whole stretch, the other one than that of the next newer pass (on most of its length)
+  const shared = (/** @type {Laid} */ r) => r.own < 0 || segs[r.own].paired;
+  for (const run of [...runs].reverse()) {
+    const on = run.map(shared);
+    for (let i = 0; i < on.length; i++) {
+      if (on[i] || !i) continue;
+      let j = i, m = 0;
+      while (j < on.length && !on[j]) m += run[j++].len;
+      if (j < on.length && m < ALONE_M) on.fill(true, i, j);
+      i = j;
+    }
+    for (let i = run.length - 1; i >= 0; i--) {
+      if (!on[i]) continue;
+      let h = i, right = 0;
+      while (h > 0 && on[h - 1]) h--;
+      const stretch = run.slice(h, i + 1);
+      for (const r of stretch) for (const [s, f0, f1] of r.parts) {
+        const u = segs[s].used.filter(x => x[0] <= (f0 + f1) / 2 && x[1] >= (f0 + f1) / 2).pop();
+        if (u) right += u[2] * (r.same ? 1 : -1) * (f1 - f0) * segs[s].len;
+      }
+      for (const r of stretch) {
+        r.side = right > 0 ? -1 : 1;
+        const lane = r.side * (r.same ? 1 : -1);
+        r.top = r.parts.some(([s, f0, f1]) => !segs[s].used.some(x => x[2] === lane && x[0] <= (f0 + f1) / 2 && x[1] >= (f0 + f1) / 2));
+      }
+      for (const r of stretch) for (const [s, f0, f1] of r.parts) segs[s].used.push([f0, f1, r.side * (r.same ? 1 : -1)]);
+      i = h;
+    }
+  }
+
+  // 4. out: every piece starts where the one before ends; into a lane step by step
+  const out = [], lonLat = (/** @type {number[]} */ q) => /** @type {[number, number]} */ ([q[0] / kx, q[1] / ky]);
+  runs.forEach((run, order) => run.forEach((r, n) => {
+    const before = run[n - 1] || (res[r.k - 1] ?? null), after = run[n + 1];
+    if (before) {
+      r.coords = [before.coords[before.coords.length - 1], ...r.coords.slice(1)];       // instead of its own start: no hook between two lines
+    }
+    const put = (/** @type {number} */ side, /** @type {Array<number[]>} */ c) => out.push({ k: r.k, side, order, top: r.top, coords: c.map(lonLat) });
+    const s0 = run[n - 1]?.side || 0, s1 = after?.side || 0;
+    if (r.side || (!s0 && !s1)) return void put(r.side, r.coords);
+    // alone, next to a shared stretch: cut the ends into small steps
+    const [a, b] = [r.coords[0], r.coords[r.coords.length - 1]], f = Math.min(TAPER_M / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1), 0.5);
+    if (r.coords.length > 2) return void put(0, r.coords);
+    const at = (/** @type {number} */ x) => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
+    if (s0) for (let i = 0; i < TAPER; i++) put(s0 * (1 - (i + 1) / (TAPER + 1)), [at(f * i / TAPER), at(f * (i + 1) / TAPER)]);
+    if ((s0 ? f : 0) < (s1 ? 1 - f : 1)) put(0, [at(s0 ? f : 0), at(s1 ? 1 - f : 1)]);
+    if (s1) for (let i = 0; i < TAPER; i++) put(s1 * (i + 1) / (TAPER + 1), [at(1 - f + f * i / TAPER), at(1 - f + f * (i + 1) / TAPER)]);
+  }));
   return out;
 }

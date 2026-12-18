@@ -378,8 +378,16 @@ const tb = new Timebar({
   onEscape: () => detail.close(),
 });
 setInterval(() => { if (S.live && !S.paused) renderStatus(); }, 5000);
+/** debug view: the opened vehicle, its slider and the points around it as they came */
+function trackInfo() {
+  if (!S.sel || bar.key !== S.sel) return [];
+  const p = bar.points, i = bar.cur, hms = (/** @type {number} */ ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { timeZone: cfg.timezone });
+  return ["", `Vehicle ${S.sel} · ${modelOf(S.sel)} · ${bar.live ? "live" : "past"} · window ${bar.day || "now"}, ${bar.range} d`,
+    `Slider ${bar.ts ? `${T.dayHm(bar.ts)} (${bar.ts})` : "–"} · point ${i + 1} of ${p.length} · ${bar.t.speedAt[i] ?? "–"} km/h · others ${S.past ? `at ${S.past.ts}` : "same moment"}`,
+    ...p.slice(Math.max(0, i - 2), i + 3).map(q => `${q === p[i] ? ">" : " "} ${hms(q[0])} ${q[1]}, ${q[2]} · ${q[3] ?? "–"}° · ${q[4] ? "moving" : "standing"} · run ${bar.runs[q[5]]?.number || "–"}`), ""];
+}
 initDebug({ map, timebar: tb, time: T, version: cfg.name,
-  extra: () => [`Vehicles ${S.vehicles.length} (${visible().length} shown) · freight locos known ${S.freightIds.size} · selected ${S.sel || "–"}`,
+  extra: () => [...trackInfo(), `Vehicles ${S.vehicles.length} (${visible().length} shown) · freight locos known ${S.freightIds.size} · selected ${S.sel || "–"}`,
     `Poller: ${S.poll?.polls ?? "?"} files · ${S.poll?.requests ?? "?"} requests · median delay ${S.poll?.delayMedian ?? "?"} s · ${S.poll?.lastInfo || ""}`] });
 
 // ---------------------------------------------------------------- header: clock, menu (phone), links

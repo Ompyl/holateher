@@ -414,6 +414,12 @@ export default async function (page, { shot, fail, idle }) {
   await ctx.clearPermissions();
   await page.evaluate(v => /** @type {any} */ (window).__map.jumpTo(v), at0); await wait(500);
 
+  // F3 + C copies the debug info and does not open the view
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (/** @type {string} */ s) => { /** @type {any} */ (window).__copied = s; } } }); });
+  await page.keyboard.down("F3"); await page.keyboard.press("c"); await page.keyboard.up("F3"); await wait(200);
+  const copied = await page.evaluate(() => /** @type {any} */ (window).__copied || "");
+  if (!/Zoom .*\n[\s\S]*Address http/.test(copied) || !(await seen(".rm-copied"))) fail("F3 + C did not copy the debug info");
+  if (await page.locator(".rm-debug").count()) fail("F3 + C opened the debug view");
   // F3 debug view
   await page.keyboard.press("F3"); await wait(400);
   if (!(await page.locator(".rm-debug").count())) fail("F3 did not open the debug view");
