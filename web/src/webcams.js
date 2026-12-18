@@ -6,7 +6,7 @@
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
 // second player behind the first one, which goes on until the new picture is clean: no black, no buttons.
 // The very first start is shown at once. The player is higher than its window (app.css), so title and bottom bar lie outside;
-// the pause button in the middle is under a loading sign until it is gone.
+// the pause button in the middle is blurred until it is gone.
 //
 // Page in the background (other tab, minimised, covered): YouTube stops a muted video at once and shows its buttons when it
 // goes on. So the sound is off by volume 0 instead of mute (allowed after the first click on the page), which keeps it running;

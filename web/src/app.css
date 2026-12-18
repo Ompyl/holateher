@@ -93,9 +93,9 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .cam-pop .maplibregl-popup-content { padding:0; overflow:hidden; border-radius:8px; background:#000; }
 .cam-video { width:min(400px, calc(100vw - 30px)); }
 .cam-video .pic { position:relative; overflow:hidden; aspect-ratio:16/9; cursor:pointer; }
-.cam-video .pic i { display:none; position:absolute; left:50%; top:50%; width:64px; height:64px; margin:-32px; border-radius:50%; background:#15191b; pointer-events:none; }
-.cam-video .pic i::after { content:""; position:absolute; inset:16px; border:3px solid #56636a; border-top-color:#fff; border-radius:50%; animation:cam-wait 1s linear infinite; }
-@keyframes cam-wait { to { transform:rotate(360deg); } }
+/* blurs YouTube's pause button away at the first start */
+.cam-video .pic i { display:none; position:absolute; left:50%; top:50%; width:120px; height:120px; margin:-60px; pointer-events:none;
+  backdrop-filter:blur(18px) brightness(.55); -webkit-mask:radial-gradient(closest-side, #000 55%, transparent); mask:radial-gradient(closest-side, #000 55%, transparent); }
 .cam-video:not(.ready) iframe.early ~ i { display:block; }
 .cam-video .pic span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
 .cam-video.ready .pic span, .cam-video iframe.early ~ span { display:none; }
