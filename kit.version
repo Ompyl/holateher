@@ -1,6 +1,6 @@
 {
-    "version":  "1.11.0",
-    "commit":  "432d48c+dirty",
+    "version":  "1.12.0",
+    "commit":  "aa9003c+dirty",
     "updated":  "2026-12-18",
     "files":  {
                   "deploy/app.service":  "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
@@ -22,7 +22,7 @@
                   "web/src/kit/basemap.js":  "c566a44125bbde5ccf6aa7adf1988d4f8e8033dabff05112032bc52973b273ae",
                   "web/src/kit/calendar.js":  "ad567bce0fa72b1ce4e2b692381eb1e4af15fd7d344935acdc7218e669217749",
                   "web/src/kit/debug.js":  "5231dd1dd348785e11f23eda67959fdc714631d32acf75c86b165b29db36a2fb",
-                  "web/src/kit/icons.js":  "069934375e5d58d637eecde30a0fe0dc9b545d3244f250741e06d975024ccb7c",
+                  "web/src/kit/icons.js":  "cb7384c40bc1dfef594a374d212dc1774351926c1f0277acb3dfc41023e9a790",
                   "web/src/kit/kit.css":  "67bfcae08d31c78ec0131920fe125d8b5445b4cbe75f876c33b2d0831f094147",
                   "web/src/kit/panels.js":  "2454357108f9703df9c1cab133678552444219be002f029ac64fa5b6494482c6",
                   "web/src/kit/pulse.js":  "3375052e7103346bc3b09f8f02d4dddd9bc5f1d77e6f9d627e9ed4cd10c833e6",

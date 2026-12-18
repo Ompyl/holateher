@@ -329,6 +329,7 @@ function render() {
   vehicles.set(vis.filter(v => !S.past || v.id !== S.sel).map(v => {
     const g = groupOf(v), own = S.own.get(v.id), look = LOOK[g];
     return { key: v.id, lat: v.lat, lon: v.lon, img: imgOf(v.id), label: v.number || shortNo(v.id), smoke: isDiesel(v.id), ...look,
+      beam: v.moving ? v.bearing : null,                 // freight trains: light to the front while moving, glow while standing
       ...(v.id === S.sel ? { opacity: 1, scale: Math.max(look.scale, 0.8) } : {}),
       props: { title: v.number ? titleOf(v) : shortNo(v.id), route: routeOf(v),
         sub: [modelOf(v.id), own?.beschreibung, v.delay != null ? fmtDelay(v.delay) : "", v.moving ? "moving" : "standing"].filter(Boolean).join(" · ") } };

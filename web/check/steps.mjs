@@ -37,6 +37,15 @@ export default async function (page, { shot, fail, idle }) {
   await page.locator("#rails .railbtn").click(); await idle();
   if (await rail() !== "usage" || await icon() !== i0) fail("did not go back to the infrastructure");
 
+  // freight trains: cone of light in the direction of travel while moving, glow while standing
+  const light = await page.evaluate(() => {
+    const w = /** @type {any} */ (window), by = new Map(w.__S.vehicles.map((/** @type {any} */ v) => [v.id, v]));
+    const f = w.__map.getSource("vehicles").serialize().data.features.map((/** @type {any} */ x) => x.properties).filter((/** @type {any} */ p) => p.ring);
+    return { beams: f.filter((/** @type {any} */ p) => p.beam != null).length, image: w.__map.hasImage(`rm-beam-${f[0]?.ring}`),
+      wrong: f.filter((/** @type {any} */ p) => p.beam !== (by.get(p.key).moving ? by.get(p.key).bearing : null)).length };
+  });
+  if (!light.beams || !light.image || light.wrong) fail(`light of the moving trains: ${JSON.stringify(light)}`);
+
   // ORM's shade over tunnels is translucent: the tracks below stay visible
   const shade = await page.evaluate(() => /** @type {any} */ (window).__map.getStyle().layers.filter(l => l.id.endsWith("_tunnel_cover")).map(l => JSON.stringify(l.paint["line-color"])));
   if (!shade.length || shade.some(c => c.includes("interpolate"))) fail("tunnel shade missing or mixed with another colour");

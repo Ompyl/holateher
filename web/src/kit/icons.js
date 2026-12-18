@@ -2,7 +2,7 @@
 // Alternative to the arrows of trains.js for feeds where the vehicle type is known.
 //
 // Items: key, lat, lon, img (picture URL, null = own loco symbol), label, scale (1 = full size), opacity, rank (higher =
-// drawn on top and picked first), ring (colour of a disc behind the picture), labelMinZoom (label only from this zoom),
+// drawn on top and picked first), ring (colour of a disc behind the picture), beam (direction of travel in degrees: the ring becomes a cone of light to the front), labelMinZoom (label only from this zoom),
 // smoke (exhaust cloud above the picture, for diesel locos), props.
 import { locoSymbol } from "./symbols.js";
 import { smokeImages, SMOKE_VARIANTS } from "./smoke.js";
@@ -13,6 +13,19 @@ import { maplibregl } from "./basemap.js";
 const BASE_PX = 64;                // a picture is scaled to this width, icon-size then means "times 64 px"
 const FALLBACK = "rm-loco";
 const EMPTY = /** @type {any} */ ({ type: "FeatureCollection", features: [] });
+
+const BEAM = 256, BEAM_HALF = 0.55;  // canvas px (= 128 px at pixel ratio 2), half the opening angle
+/** Cone of light to the north. @param {string} color "#rrggbb" */
+function beamImage(color) {
+  const c = document.createElement("canvas");
+  c.width = c.height = BEAM;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")), m = BEAM / 2, r = m - 2;
+  const f = g.createRadialGradient(m, m, 15, m, m, r);
+  f.addColorStop(0, `${color}f2`); f.addColorStop(0.5, `${color}a6`); f.addColorStop(1, `${color}00`);
+  g.fillStyle = f;
+  g.beginPath(); g.moveTo(m, m + 20); g.arc(m, m, r, -Math.PI / 2 - BEAM_HALF, -Math.PI / 2 + BEAM_HALF); g.closePath(); g.fill();
+  return g.getImageData(0, 0, BEAM, BEAM);
+}
 
 /**
  * @param {import("maplibre-gl").Map} map
@@ -31,9 +44,13 @@ export function iconLayer(map, o = {}) {
   const scale = ["get", "scale"];
   /** value * scale, interpolated over the zoom @param {number} a @param {number} b @returns {any} */
   const zoomed = (a, b) => ["interpolate", ["linear"], ["zoom"], 6, ["*", a, scale], 14, ["*", b, scale]];
-  map.addLayer({ id: `${id}-ring`, type: "circle", source: id, filter: ["!=", ["get", "ring"], null],
+  map.addLayer({ id: `${id}-ring`, type: "circle", source: id, filter: ["all", ["!=", ["get", "ring"], null], ["==", ["get", "beam"], null]],
     layout: { "circle-sort-key": ["get", "rank"] },
     paint: { "circle-radius": zoomed(p0 * 0.56, p1 * 0.56), "circle-color": ["get", "ring"], "circle-opacity": 0.55, "circle-blur": 0.55 } }, o.beforeId);
+  // 128 px image: at icon-size 1 it fits a picture of 46 px
+  map.addLayer({ id: `${id}-beam`, type: "symbol", source: id, filter: ["!=", ["get", "beam"], null],
+    layout: { "icon-image": ["concat", "rm-beam-", ["get", "beamColor"]], "icon-size": zoomed(p0 / 46, p1 / 46), "icon-rotate": ["get", "beam"],
+      "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "rank"] } }, o.beforeId);
   const pulse = o.pulse ? pulseImage(map, accent, () => shownAll && items.some(t => t.key === selected)) : null;
   if (pulse) map.addLayer({ id: `${id}-sel`, type: "symbol", source: id, filter: ["get", "sel"],
     layout: { "icon-image": pulse.name, "icon-size": zoomed(p0 * 1.9 / 64, p1 * 1.9 / 64), "icon-allow-overlap": true, "icon-ignore-placement": true } }, o.beforeId);
@@ -101,20 +118,22 @@ export function iconLayer(map, o = {}) {
     // wait for all pictures: MapLibre draws nothing for an unknown image
     await Promise.all([...new Set(items.map(t => t.img).filter(Boolean))].map(ensure));
     if (mine !== seq) return;       // a newer draw has taken over
+    for (const t of items) if (t.beam != null && t.ring && !map.hasImage(`rm-beam-${t.ring}`)) map.addImage(`rm-beam-${t.ring}`, beamImage(t.ring), { pixelRatio: 2 });
     /** @type {any} */ (map.getSource(id)).setData({ type: "FeatureCollection", features: items.map(t => ({
       type: "Feature", geometry: { type: "Point", coordinates: [t.lon, t.lat] },
       properties: { key: t.key, img: t.img || FALLBACK, label: t.label || "", scale: t.scale ?? 1, opacity: t.opacity ?? 1,
                     rank: t.key === selected ? 1e6 : t.rank || 0, ring: (pulse && t.key === selected ? null : t.ring) ?? null, labelMinZoom: t.labelMinZoom || 0,
+                    beam: t.ring ? t.beam ?? null : null, beamColor: t.ring || "",
                     sel: t.key === selected,
                     smoke: t.smoke ? [...String(t.key)].reduce((n, ch) => n + ch.charCodeAt(0), 0) % SMOKE_VARIANTS : -1,
                     ...(t.props || {}) } })) });
   }
-  const layers = [`${id}-ring`, `${id}-sel`, id, `${id}-smoke`];
+  const layers = [`${id}-ring`, `${id}-beam`, `${id}-sel`, id, `${id}-smoke`];
   return {
     /** lowest layer: pass it as beforeId to layers that belong under the vehicles */
     firstLayer: layers[0],
     /** @param {Array<{key: string, lat: number, lon: number, img?: string|null, label?: string, scale?: number, opacity?: number,
-     *                 rank?: number, ring?: string|null, labelMinZoom?: number, smoke?: boolean, props?: object}>} list */
+     *                 rank?: number, ring?: string|null, beam?: number|null, labelMinZoom?: number, smoke?: boolean, props?: object}>} list */
     set(list) { items = list; return draw(); },
     /** @param {string|null} key */
     select(key) { if (key !== selected) { selected = key; draw(); } },
