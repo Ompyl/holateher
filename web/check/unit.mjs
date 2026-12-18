@@ -47,6 +47,13 @@ assert.equal(tr.km.toFixed(1), "2.5", "the gap is not counted");
 assert.equal(tr.speedAt[3], 0, "standing until the departure");
 assert.deepEqual(analyseTrack([]).pieces, []);
 
+// a position sent twice while moving lies on the way in between; a real stop stays one
+const M = (t, m, mv = 1) => [t, 47, lon(m), 90, mv], at = pts => analyseTrack(pts).coords.map(c => Math.round((c[0] - 19) * 111195 * Math.cos(47 * Math.PI / 180)));
+assert.deepEqual(at([M(0, 0), M(30, 900), M(60, 900), M(90, 2700), M(120, 3600)]), [0, 900, 1800, 2700, 3600], "repeat");
+assert.ok(analyseTrack([M(0, 0), M(30, 900), M(60, 900), M(90, 2700), M(120, 3600)]).vmax <= 110, "no 216 km/h after a repeat");
+assert.deepEqual(at([M(0, 0), M(30, 900), M(60, 900, 0), M(90, 1000), M(120, 1300)]), [0, 900, 900, 1000, 1300], "stop");
+assert.deepEqual(at([M(0, 900), M(30, 900), M(60, 1000)]), [900, 900, 1000], "slow start");
+
 // lanes.js: ways over each other lie side by side, at most two, the newest is never left out
 const way = (...runs) => {                       // each run: metres to the east at every step, with its own offset to the north
   let ts = 0;

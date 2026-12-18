@@ -275,7 +275,7 @@ export default async function (page, { shot, fail, idle }) {
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 4 })); await wait(300);
   if (!(await seen(CAM))) fail("camera icon missing when zoomed out");
   await page.evaluate(() => /** @type {any} */ (window).__map.jumpTo({ center: [12.970909, 47.837859], zoom: 8 })); await wait(300);
-  if (await page.locator(".cam-marker:visible").count() !== 4) fail("camera icons missing at zoom 8");
+  if (await page.locator(".cam-marker:visible").count() !== 5) fail("camera icons missing at zoom 8");
   await page.locator(CAM).hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
@@ -320,7 +320,7 @@ export default async function (page, { shot, fail, idle }) {
   // the header button: one camera after the other, then off
   /** names of the streams that are kept open */
   const pinned = () => page.locator(".cam-marker.on").evaluateAll(a => a.map(x => x.getAttribute("aria-label")).join());
-  for (const want of ["Petržalka", "Freilassing", "Plattling", "Straubing", ""]) {
+  for (const want of ["Petržalka", "Freilassing", "Čerčany", "Plattling", "Straubing", ""]) {
     await page.locator("#camBtn").click(); await wait(900);
     const now = await pinned();
     if (want ? !now.includes(want) || now.includes(",") : now) fail(`stream button: "${want || "off"}" expected, "${now}" is open`);

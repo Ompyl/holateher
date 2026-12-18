@@ -12,11 +12,14 @@ export const SPEED_STOPS = /** @type {Array<[number, string]>} */ ([[0, "#c04bff
 export const SPEED_CAP = 120;      // from here on one colour, and not counted as maximum (mostly GPS jumps)
 const C = {
   minStepM: 20,                    // smaller moves = GPS jitter
+  repeatS: 180,                    // the same position sent again for at most this long
   gapS: 600,                       // longer without data: dashed grey
   smooth: 2,                       // speed averaged over this many neighbouring pieces on each side
   stopRadiusM: 60, stopMinS: 120,  // stop: this long inside this circle
   stopMergeM: 400, stopMergeGapS: 1200,  // stops this close in space and time are one stop
 };
+/** @param {string} c "#rrggbb" @param {number} k share of black */
+const mixBlack = (c, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
 const EMPTY = /** @type {any} */ ({ type: "FeatureCollection", features: [] });
 
 /** Distance in metres. @param {[number, number]} a [lon, lat] @param {[number, number]} b */
@@ -77,9 +80,32 @@ export function findStops(coords, times) {
   return out;
 }
 
+/**
+ * Positions [lon, lat]. Trackers sometimes send the same position again although the vehicle goes on; the next one is then
+ * twice as far away. Such repeats are put on the way in between, according to their time. They are recognised by a next step
+ * that no train can do from a stand-still (more than 0.6 m/s2 all the time).
+ * @param {Array<any[]>} points [ts, lat, lon, bearing, moving, ...]
+ */
+export function positions(points) {
+  const out = /** @type {Array<[number, number]>} */ (points.map(p => [p[2], p[1]]));
+  for (let i = 0; i < points.length - 2; i++) {
+    let j = i;
+    while (j + 1 < points.length && points[j + 1][1] === points[i][1] && points[j + 1][2] === points[i][2] && points[j + 1][4]) j++;
+    const a = points[i], z = points[j + 1], last = points[j];
+    if (j > i && z && a[4] && last[0] - a[0] <= C.repeatS && distM(out[i], out[j + 1]) > 0.3 * (z[0] - last[0]) ** 2) {
+      for (let k = i + 1; k <= j; k++) {
+        const f = (points[k][0] - a[0]) / (z[0] - a[0]);
+        out[k] = [a[2] + (z[2] - a[2]) * f, a[1] + (z[1] - a[1]) * f];
+      }
+    }
+    i = Math.max(i, j - 1);
+  }
+  return out;
+}
+
 /** Everything about a track at once. @param {Array<any[]>} points [ts, lat, lon, ...] */
 export function analyseTrack(points) {
-  const coords = /** @type {Array<[number, number]>} */ (points.map(p => [p[2], p[1]])), times = points.map(p => p[0]);
+  const coords = positions(points), times = points.map(p => p[0]);
   const pieces = speedPieces(coords, times), stops = findStops(coords, times);
   const speedAt = new Array(points.length).fill(0);
   let m = 0, vmax = 0;
@@ -120,14 +146,16 @@ export function trackLayer(map, o) {
   /** @returns {any} */
   const zoomW = (a, b) => ["interpolate", ["linear"], ["zoom"], 6, a, 14, b];
   /**
-   * Like zoomW(a, b) from zoom 9 on; further out the way shrinks with the map (half the width per zoom level), down to
-   * a quarter at zoom 7, so that it stays visible in the overview. Value at one zoom level.
-   * @param {number} a @param {number} b @param {number} z
+   * Width of the coloured line: the curve of the railway lines of OpenRailwayMap (2 px up to zoom 14, 3 px at 16, further
+   * out thinner with base 1.2) times 2.5, but thinner already from zoom 9 on.
    */
-  const at = (a, b, z) => z >= 9 ? a + (b - a) * (z - 6) / 8 : (a + (b - a) * 3 / 8) * 2 ** (z - 9);
-  const WIDTH_ZOOMS = [7, 7.5, 8, 8.5, 9, 14];
-  /** the same as an expression, optionally times a property @param {number} a @param {number} b @param {any} [times] @returns {any} */
-  const mapW = (a, b, times) => ["interpolate", ["linear"], ["zoom"], ...WIDTH_ZOOMS.flatMap(z => [z, times ? ["*", at(a, b, z), times] : at(a, b, z)])];
+  const WIDTH = /** @type {Array<[number, number]>} */ ([[0, 1.25], [9, 5], [14, 5], [16, 7.5]]);
+  /** everything about the way is a multiple of that width @param {any} factor number or expression @returns {any} */
+  const ways = factor => ["interpolate", ["exponential", 1.2], ["zoom"], ...WIDTH.flatMap(([z, w]) => [z, ["*", w, factor]])];
+  const widthAt = (/** @type {number} */ z) => {
+    const k = WIDTH.findIndex((w, i) => i === WIDTH.length - 2 || z < WIDTH[i + 1][0]), [z0, a] = WIDTH[k], [z1, b] = WIDTH[k + 1];
+    return a + (b - a) * Math.min(1, (1.2 ** (z - z0) - 1) / (1.2 ** (z1 - z0) - 1));
+  };
   if (!map.hasImage("rm-chevron")) map.addImage("rm-chevron", chevron(), { pixelRatio: 2 });
   map.addImage(img, locoSymbol(), { pixelRatio: 2 });
   map.addSource(id, { type: "geojson", data: EMPTY });
@@ -135,26 +163,25 @@ export function trackLayer(map, o) {
     clusterProperties: { min: ["+", ["get", "min"]] } });
   map.addSource(`${id}-cursor`, { type: "geojson", data: EMPTY });
   const add = (/** @type {any} */ l) => map.addLayer(l, o.beforeId);
-  // two ways side by side (lanes.js): each half a way off the centre line
-  const OFF = /** @type {[number, number]} */ ([2.9, 5]), side = ["get", "side"];
-  const offset = mapW(...OFF, side);
-  const round = { "line-join": "round", "line-cap": "round" }, solid = ["!", ["get", "gap"]], edge = ["get", "edge"];
-  const color = /** @type {any} */ (["case", edge, "#000", ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()]]);
-  /** width of the black edge / of the coloured line @param {number} e0 @param {number} e1 @param {number} l0 @param {number} l1 */
-  const width = (e0, e1, l0, l1) => ["interpolate", ["linear"], ["zoom"], ...WIDTH_ZOOMS.flatMap(z => [z, ["case", edge, at(e0, e1, z), at(l0, l1, z)]])];
+  // Two ways side by side (lanes.js): each half a way off the centre line. A way has three parts in one layer: black edge,
+  // darker rim, bright core with soft sides. One layer, so that a newer way with its edge is on top where ways cross.
+  const EDGE = 1.45, OFF = 0.69, side = ["get", "side"], part = ["get", "part"];      // part: 0 edge, 1 rim, 2 core
+  const round = { "line-join": "round", "line-cap": "round" }, solid = ["!", ["get", "gap"]];
+  /** the speed colours, mixed with black @param {number} dark 0-1 @returns {any} */
+  const colors = dark => ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flatMap(([v, c]) => [v, mixBlack(c, dark)])];
   add({ id: `${id}-gap`, type: "line", source: id, filter: ["get", "gap"],
-    paint: { "line-color": "#dfe7ea", "line-width": mapW(2.2, 2.2), "line-dasharray": [1.5, 2] } });
+    paint: { "line-color": "#dfe7ea", "line-width": ways(0.42), "line-dasharray": [1.5, 2] } });
   // the part after the slider: flat line ends, round ones would overlap and show as beads when translucent
-  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: solid,
-    paint: { "line-color": color, "line-width": width(5, 8.5, 2.5, 5), "line-offset": offset, "line-opacity": 0 } });
-  // edge and line in one layer: where ways cross, the newer one with its edge is on top
+  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: ["all", solid, ["<", part, 2]],
+    paint: { "line-color": ["case", ["==", part, 0], "#000", colors(0.1)], "line-width": ways(["match", part, 0, EDGE * 0.8, 0.75]), "line-offset": ways(["*", OFF, side]), "line-opacity": 0 } });
   add({ id: `${id}-line`, type: "line", source: id, layout: { ...round, "line-sort-key": ["get", "z"] }, filter: solid,
-    paint: { "line-color": color, "line-width": width(5.5, 9.5, 3.5, 7), "line-offset": offset } });
-  const arrow = /** @type {[number, number]} */ ([0.62, 0.95]), sizeAt = (/** @type {number} */ z) => arrow[0] + (arrow[1] - arrow[0]) * (z - 6) / 8;
-  const shift = (/** @type {number} */ z) => ["match", side, 1, ["literal", [0, at(...OFF, z) / sizeAt(z)]], -1, ["literal", [0, -at(...OFF, z) / sizeAt(z)]], ["literal", [0, 0]]];
-  add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, ["!", edge], [">", ["get", "kmh"], 5]],
+    paint: { "line-color": ["match", part, 0, "#000", 1, colors(0.45), colors(0)], "line-width": ways(["match", part, 0, EDGE, 1, 1, 0.9]),
+             "line-blur": ways(["match", part, 2, 0.45, 0]), "line-offset": ways(["*", OFF, side]) } });
+  const arrow = /** @type {[number, number]} */ ([0.62, 0.95]), sizeAt = (/** @type {number} */ z) => arrow[0] + (arrow[1] - arrow[0]) * Math.min(1, (z - 6) / 8);
+  const shift = (/** @type {number} */ z) => { const y = OFF * widthAt(z) / sizeAt(z); return ["match", side, 1, ["literal", [0, y]], -1, ["literal", [0, -y]], ["literal", [0, 0]]]; };
+  add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, ["==", part, 1], [">", ["get", "kmh"], 5]],
     layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "rm-chevron", "icon-size": zoomW(...arrow),
-              "icon-offset": ["interpolate", ["linear"], ["zoom"], ...[8, 8.5, 9, 11, 14].flatMap(z => [z, shift(z)])],
+              "icon-offset": ["interpolate", ["linear"], ["zoom"], ...[8, 9, 11, 14, 15, 16].flatMap(z => [z, shift(z)])],
               "icon-allow-overlap": true, "icon-rotation-alignment": "map" } });
   // stop: purple disc (size = duration) with a dark centre; hidden in the overview
   const radius = ["interpolate", ["linear"], ["get", "min"], 2, 6, 30, 10, 180, 16, 720, 20];
@@ -188,7 +215,7 @@ export function trackLayer(map, o) {
     const feature = (/** @type {object} */ properties, /** @type {any} */ coordinates) => ({ type: "Feature", properties, geometry: { type: "LineString", coordinates } });
     src(id).setData({ type: "FeatureCollection", features: [
       ...t.pieces.filter(p => p.gap).map(p => feature({ gap: true, i: p.j - 1 }, [t.coords[p.i], t.coords[p.j]])),
-      ...layTracks(t, shown).flatMap(l => [true, false].map(edge => feature({ gap: false, edge, side: l.side, z: 2 * l.order + (edge ? 0 : 1),
+      ...layTracks(t, shown).flatMap(l => [0, 1, 2].map(part => feature({ gap: false, part, side: l.side, z: 3 * l.order + part,
         kmh: t.pieces[l.k].kmh, i: t.pieces[l.k].j - 1 }, l.coords)))] });
   }
   const api = {

@@ -19,6 +19,7 @@ import { maplibregl } from "./kit/basemap.js";
 const CAMS = [
   { name: "Bratislava-Petržalka station", lat: 48.12218, lon: 17.0981, video: "SXt2_-luUr8", timezone: "Europe/Bratislava" },   // on the Vienna Gate tower
   { name: "Freilassing station", lat: 47.837859, lon: 12.970909, video: "0MlyBggb_Vo", timezone: "Europe/Berlin" },
+  { name: "Čerčany station", lat: 49.85041, lon: 14.70163, video: "C5yAhDCnFZI", timezone: "Europe/Prague" },
   // DegNet GmbH allowed the embedding (2026-12-18), named and linked below the picture
   { name: "Plattling station", lat: 48.779482, lon: 12.864016, hls: "https://live22.deg.net/27/live.m3u8", timezone: "Europe/Berlin",
     page: "https://webcam.deg.net/?a=showcam&w=showliveimage1&o=pla", credit: "webcam.deg.net" },

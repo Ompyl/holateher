@@ -1,6 +1,6 @@
 {
-    "version":  "1.13.1",
-    "commit":  "c64f488+dirty",
+    "version":  "1.14.0",
+    "commit":  "894fcf6+dirty",
     "updated":  "2026-12-18",
     "files":  {
                   "deploy/app.service":  "8a60a48e3d181d7cb9458e6a5d0ab6d88cf28f9ca72bffa04c87a668c9ac0c29",
@@ -18,7 +18,7 @@
                   "server/railkit/web.py":  "619f520384ca507e7897b21bc9089eedb147f74668bd900b1952831bfa363d62",
                   "server/test_railkit.py":  "4b847f72f74de5acff4a733c999686a3d21b3fcd8c1a0f081bc7c53879f94570",
                   "web/check/check.mjs":  "bfd3a0ddd8da56413a03ff0b3e4f1fb404dd863180ed946f9d513a1e36584941",
-                  "web/check/unit.mjs":  "f9dd522136137dadaac9ab02341521cf43b64c62690f1af8898dc013db108470",
+                  "web/check/unit.mjs":  "fae27fbf02ac70bb52006ca3f66da13bc7db43af0798e052e7484998ff9dbc43",
                   "web/src/kit/basemap.js":  "c566a44125bbde5ccf6aa7adf1988d4f8e8033dabff05112032bc52973b273ae",
                   "web/src/kit/calendar.js":  "ad567bce0fa72b1ce4e2b692381eb1e4af15fd7d344935acdc7218e669217749",
                   "web/src/kit/debug.js":  "5231dd1dd348785e11f23eda67959fdc714631d32acf75c86b165b29db36a2fb",
@@ -30,7 +30,7 @@
                   "web/src/kit/smoke.js":  "37145afc49516a0b6b1730df0e2f6ef03ade5f68735f5ed66e7a1749c267aeed",
                   "web/src/kit/symbols.js":  "3225b39b93a3d6c25901d508683b62827113df1b0f543067a05d73382db297af",
                   "web/src/kit/timebar.js":  "807077e894c1410cfa93fb04a79721e43b731ad303d370f731b66ad116ebc893",
-                  "web/src/kit/track.js":  "467b10d304c53b85c225776e8da1e291bf631f314a4f2546baf2d5c5b5803cd0",
+                  "web/src/kit/track.js":  "aacb490509c9b14a1461db815f1b20b17d85f74caf7bbe816c559b4c083c3f4f",
                   "web/src/kit/trackbar.js":  "01f9b11985251919ed161991ba9f2afa1e795d670517133451d6d92a9d89f12e",
                   "web/src/kit/trains.js":  "1c96200a776de4fde7cbf63f5947b6bb80e121f0f2b9a07a26c658a0ada38cde",
                   "web/src/kit/util.js":  "2549e3ab1261819f59eb8f6d094b7219ec935be2644693f30555a1f5747f95fa"
