@@ -37,6 +37,19 @@ export default async function (page, { shot, fail, idle }) {
   await page.locator("#rails .railbtn").click(); await idle();
   if (await rail() !== "usage" || await icon() !== i0) fail("did not go back to the infrastructure");
 
+  // ORM's shade over tunnels is translucent: the tracks below stay visible
+  const shade = await page.evaluate(() => /** @type {any} */ (window).__map.getStyle().layers.filter(l => l.id.endsWith("_tunnel_cover")).map(l => JSON.stringify(l.paint["line-color"])));
+  if (!shade.length || shade.some(c => c.includes("interpolate"))) fail("tunnel shade missing or mixed with another colour");
+
+  // the selected vehicle has a pulsing glow (its image changes)
+  const glow = () => page.evaluate(() => { const i = /** @type {any} */ (window).__map.getImage("rm-pulse-2f8dff"); return i ? i.data.data.reduce((n, x, k) => (n * 31 + x + k) % 1e9, 7) : 0; });
+  const g0 = await glow(); await wait(400);
+  if (!g0 || await glow() !== g0) fail("glow missing, or it moves although nothing is selected");
+  await page.locator("#menuBtn").click(); await page.locator("#list .row").first().click(); await wait(800);
+  const g1 = await glow(); await wait(400);
+  if (await glow() === g1) fail("glow of the selected vehicle does not pulse");
+  await page.keyboard.press("Escape"); await page.locator("#menuBtn").click(); await wait(800);
+
   // railcars never count as freight, also after an empty run with a freight number (type T)
   const railcars = await page.evaluate(() => {
     const S = /** @type {any} */ (window).__S, v = S.vehicles.find(x => x.kind === "loco" && /^9[45]/.test(x.id));

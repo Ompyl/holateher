@@ -25,7 +25,7 @@ const api = (/** @type {string} */ p) => getJSON(API + p);
 const DATA_OLD_AFTER = 3 * 60;   // live data older than this: warning in the status line (poller stuck / feed down)
 
 const COLORS = { freight: "#ff8c1a", active: "#e0b84a", idle: "#a39a80", passenger: "#4fc3f7", shuttle: "#a89a78", other: "#8a979d" };
-const GLOW = "#2fe6d6", SELECTED = "#ff3b3b";   // glow of the freight trains, circle of the opened vehicle
+const GLOW = "#2fe6d6", SELECTED = "#2f8dff";   // glow of the freight trains, pulsing glow of the opened vehicle
 // how a group looks on the map; freight trains and active freight locos are always shown, the others have a switch
 const LOOK = {
   freight: { scale: 1, opacity: 1, rank: 3, ring: GLOW },
@@ -104,12 +104,12 @@ railSwitcher(map, rails, st, { modes: { usage: "Infrastructure", voltage_frequen
 map.addControl({ onAdd: () => rails, onRemove: () => rails.remove() }, "bottom-right");
 initWebcams(map);
 const vehicles = iconLayer(map, {
-  px: [46, 80], accent: SELECTED,
+  px: [46, 80], accent: SELECTED, pulse: true,
   onClick: key => select(key),
   tooltip: p => tipLines(p.title, p.route, p.sub),
 });
 const bar = new Trackbar({
-  layer: trackLayer(map, { beforeId: vehicles.firstLayer, hm: T.hm, accent: SELECTED }), time: T, store: st,
+  layer: trackLayer(map, { beforeId: vehicles.firstLayer, hm: T.hm, accent: SELECTED, pulse: true }), time: T, store: st,
   fetch: async (id, from, to) => {
     const d = await api(`api/vehicle?id=${id}&from=${from}&to=${to}`);
     if (id === S.sel) { S.info = d.info; renderDetail(); }

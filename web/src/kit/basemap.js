@@ -97,6 +97,8 @@ export function mergeStyles(base, orm, { railOpacity = 0.9, railMute = 0, railDe
     const out = { ...l, id: ORM_PREFIX + l.id, source: ORM_PREFIX + l.source };
     if (out.layout?.["text-font"]) out.layout = { ...out.layout, "text-font": swapFonts(out.layout["text-font"]) };
     if ((out.type === "symbol" || out.type === "circle") && railDetailZoom) out.minzoom = Math.max(out.minzoom || 0, railDetailZoom);
+    // ORM's translucent shade over tunnels stays as it is: mixed with an opaque colour it would hide the tracks
+    if (l.id.endsWith("_tunnel_cover")) return out;
     if (out.type === "line" && railMute > 0) {
       out.paint = { ...(out.paint || {}), "line-color": muted(out.paint?.["line-color"] ?? "#000", railMute, muteTo) };
     } else if (out.type === "line" && railOpacity < 1) {

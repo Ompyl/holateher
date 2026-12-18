@@ -5,6 +5,7 @@
 // Standing has to show up as points (first and last moment of a stand-still): a server that stores only changes adds
 // the last moment itself, otherwise a long stop looks like a gap (example: holateher_v2 server/store.py history()).
 import { locoSymbol } from "./symbols.js";
+import { pulseImage } from "./pulse.js";
 
 export const SPEED_STOPS = /** @type {Array<[number, string]>} */ ([[0, "#c04bff"], [15, "#ff2e63"], [40, "#ff8c1a"], [70, "#ffe81a"], [100, "#7cff4f"], [120, "#00f5a0"]]);
 export const SPEED_CAP = 120;      // from here on one colour, and not counted as maximum (mostly GPS jumps)
@@ -109,7 +110,8 @@ function chevron() {
 /**
  * Map layers of a track: pieces by speed (dark casing, direction arrows), gaps, stops (clustered), vehicle marker.
  * @param {import("maplibre-gl").Map} map
- * @param {{id?: string, beforeId?: string, hm: (ts: number) => string, accent?: string}} o  hm: time text for the stop labels
+ * @param {{id?: string, beforeId?: string, hm: (ts: number) => string, accent?: string, pulse?: boolean}} o  hm: time text for the stop labels;
+ *   accent "#rrggbb": circle around the marker; pulse: a pulsing glow instead of the circle
  */
 export function trackLayer(map, o) {
   const id = o.id || "track", accent = o.accent || "#1f8a8a", off = 2;   // off: right of the direction, out and back side by side
@@ -159,7 +161,10 @@ export function trackLayer(map, o) {
               "text-font": ["Noto Sans Bold"], "text-size": 11, "text-offset": [0, 1.2], "text-anchor": "top", "symbol-sort-key": ["-", 0, ["get", "min"]] },
     paint: { "text-color": "#f6ecff", "text-halo-color": "rgba(13,20,24,.9)", "text-halo-width": 1.6 } });
   // the marker sits on top of everything
-  map.addLayer({ id: `${id}-cursor-halo`, type: "circle", source: `${id}-cursor`,
+  let marked = false;
+  if (o.pulse) map.addLayer({ id: `${id}-cursor-halo`, type: "symbol", source: `${id}-cursor`,
+    layout: { "icon-image": pulseImage(map, accent, () => marked).name, "icon-size": zoomW(1.37, 2.4), "icon-allow-overlap": true, "icon-ignore-placement": true } });
+  else map.addLayer({ id: `${id}-cursor-halo`, type: "circle", source: `${id}-cursor`,
     paint: { "circle-radius": zoomW(24, 44), "circle-color": accent, "circle-opacity": 0.25, "circle-stroke-color": accent, "circle-stroke-width": 2.5 } });
   map.addLayer({ id: `${id}-cursor`, type: "symbol", source: `${id}-cursor`,
     layout: { "icon-image": img, "icon-size": zoomW(0.64, 1.2), "icon-allow-overlap": true, "icon-ignore-placement": true } });
@@ -187,7 +192,7 @@ export function trackLayer(map, o) {
       map.setPaintProperty(`${id}-arrows`, "icon-opacity", op(0.85, 0));
     },
     /** @param {[number, number]|null} at [lon, lat], null = no marker */
-    marker(at) { src(`${id}-cursor`).setData(at ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } } : EMPTY); },
+    marker(at) { marked = !!at; src(`${id}-cursor`).setData(at ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } } : EMPTY); },
     /** Picture of the marker (null = own loco symbol). @param {string|null} url */
     async markerImage(url) {
       const mine = ++imgSeq;

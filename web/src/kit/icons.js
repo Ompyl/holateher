@@ -6,6 +6,7 @@
 // smoke (exhaust cloud above the picture, for diesel locos), props.
 import { locoSymbol } from "./symbols.js";
 import { smokeImages, SMOKE_VARIANTS } from "./smoke.js";
+import { pulseImage } from "./pulse.js";
 import { canHover } from "./util.js";
 import { maplibregl } from "./basemap.js";
 
@@ -16,10 +17,12 @@ const EMPTY = /** @type {any} */ ({ type: "FeatureCollection", features: [] });
 /**
  * @param {import("maplibre-gl").Map} map
  * @param {{id?: string, onClick?: (key: string) => void, tooltip?: (props: any) => string, beforeId?: string,
- *          px?: [number, number], accent?: string}} o  px: picture width in px at zoom 6 and 14 (default 41, 77)
+ *          px?: [number, number], accent?: string, pulse?: boolean}} o  px: picture width in px at zoom 6 and 14 (default 41, 77);
+ *   accent "#rrggbb": circle around the selected one; pulse: a pulsing glow instead of the circle
  */
 export function iconLayer(map, o = {}) {
   const id = o.id || "vehicles", [p0, p1] = o.px || [41, 77], accent = o.accent || "#1f8a8a";
+  let items = [], selected = null, seq = 0, shownAll = true;
   /** @type {Map<string, Promise<void>>} */
   const loading = new Map();
   if (!map.hasImage(FALLBACK)) map.addImage(FALLBACK, locoSymbol(), { pixelRatio: 2 });
@@ -31,7 +34,10 @@ export function iconLayer(map, o = {}) {
   map.addLayer({ id: `${id}-ring`, type: "circle", source: id, filter: ["!=", ["get", "ring"], null],
     layout: { "circle-sort-key": ["get", "rank"] },
     paint: { "circle-radius": zoomed(p0 * 0.56, p1 * 0.56), "circle-color": ["get", "ring"], "circle-opacity": 0.55, "circle-blur": 0.55 } }, o.beforeId);
-  map.addLayer({ id: `${id}-sel`, type: "circle", source: id, filter: ["get", "sel"],
+  const pulse = o.pulse ? pulseImage(map, accent, () => shownAll && items.some(t => t.key === selected)) : null;
+  if (pulse) map.addLayer({ id: `${id}-sel`, type: "symbol", source: id, filter: ["get", "sel"],
+    layout: { "icon-image": pulse.name, "icon-size": zoomed(p0 * 1.9 / 64, p1 * 1.9 / 64), "icon-allow-overlap": true, "icon-ignore-placement": true } }, o.beforeId);
+  else map.addLayer({ id: `${id}-sel`, type: "circle", source: id, filter: ["get", "sel"],
     paint: { "circle-radius": zoomed(p0 * 0.6, p1 * 0.6), "circle-color": accent, "circle-opacity": 0.3,
              "circle-stroke-color": accent, "circle-stroke-width": 2.5 } }, o.beforeId);
   map.addLayer({ id, type: "symbol", source: id,
@@ -55,7 +61,6 @@ export function iconLayer(map, o = {}) {
       "icon-anchor": "bottom", "icon-offset": [2, -25], "icon-allow-overlap": true, "icon-ignore-placement": true,
       "symbol-sort-key": ["get", "rank"] },
     paint: { "icon-opacity": ["get", "opacity"] } }, o.beforeId);
-  let shownAll = true;
   const smoke = smokeImages(map, () => shownAll && items.some(t => t.smoke));
 
   /** load a picture once; a broken one becomes the own symbol @param {string} url */
@@ -91,7 +96,6 @@ export function iconLayer(map, o = {}) {
     map.on("movestart", hide);
   }
 
-  let items = [], selected = null, seq = 0;
   async function draw() {
     const mine = ++seq;
     // wait for all pictures: MapLibre draws nothing for an unknown image
@@ -100,7 +104,7 @@ export function iconLayer(map, o = {}) {
     /** @type {any} */ (map.getSource(id)).setData({ type: "FeatureCollection", features: items.map(t => ({
       type: "Feature", geometry: { type: "Point", coordinates: [t.lon, t.lat] },
       properties: { key: t.key, img: t.img || FALLBACK, label: t.label || "", scale: t.scale ?? 1, opacity: t.opacity ?? 1,
-                    rank: t.key === selected ? 1e6 : t.rank || 0, ring: t.ring ?? null, labelMinZoom: t.labelMinZoom || 0,
+                    rank: t.key === selected ? 1e6 : t.rank || 0, ring: (pulse && t.key === selected ? null : t.ring) ?? null, labelMinZoom: t.labelMinZoom || 0,
                     sel: t.key === selected,
                     smoke: t.smoke ? [...String(t.key)].reduce((n, ch) => n + ch.charCodeAt(0), 0) % SMOKE_VARIANTS : -1,
                     ...(t.props || {}) } })) });
@@ -116,7 +120,7 @@ export function iconLayer(map, o = {}) {
     select(key) { if (key !== selected) { selected = key; draw(); } },
     /** @param {boolean} on  hide / show all vehicles (e.g. while one vehicle's past is played) */
     show(on) { shownAll = on; for (const l of layers) map.setLayoutProperty(l, "visibility", on ? "visible" : "none"); },
-    /** @param {boolean} on  false: the exhaust clouds stand still (idle tab, saves power) */
-    animate(on) { smoke.animate(on); },
+    /** @param {boolean} on  false: exhaust clouds and glow stand still (idle tab, saves power) */
+    animate(on) { smoke.animate(on); pulse?.animate(on); },
   };
 }
