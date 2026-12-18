@@ -9,10 +9,12 @@ Site: https://ompyl.github.io/holateher/ (also https://spi.tail1bef37.ts.net/hol
   with their number, freight locos without a train are faint only when they have not moved for 6 hours (every loco that ran a freight train since the recording started, plus the
   own list); passenger trains and all other vehicles can be switched on.
 - **Time bar**: any moment since the recording started, play / step, calendar.
-- **Click a train**: its last 24 h (or this train / 3 / 7 / 14 days) coloured by speed, with stops, direction arrows and the
+- **Click a train**: its last 24 h (or 3 / 7 / 14 days) coloured by speed, with stops, direction arrows and the
   trains it ran; slider and playback (1x–100x) over its way, all
   other vehicles are shown at that moment too. Link: `?loco=<EVN>[&days=3][&day=2026-12-15]`.
   Keys: Space play, ← → step, A D day, Q E playback speed, L live, Esc close.
+- **Settings**: other vehicles while going back with a loco on / off; own location on the map (also the button at the bottom
+  right; it stays in the browser, nothing is sent).
 - **List / Locos**: searchable list of what is on the map; table of every freight loco with last freight train, number of freight runs, state now;
   export as CSV for Excel.
 

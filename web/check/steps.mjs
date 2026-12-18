@@ -159,8 +159,9 @@ export default async function (page, { shot, fail, idle }) {
   await page.keyboard.press("e");
   if (await page.locator("#trackbar .speed").innerText() === sp) fail("E did not change the speed");
 
-  // ranges and "this train"
-  for (const n of ["3", "0", "1"]) {
+  // ranges
+  if ((await page.locator("#trackbar .seg button").allInnerTexts()).join() !== "24h,3d,7d,14d") fail("range buttons");
+  for (const n of ["3", "14", "1"]) {
     await page.locator(`#trackbar .seg [data-n="${n}"]`).click(); await wait(900);
     if (!(await page.locator(`#trackbar .seg [data-n="${n}"].on`).count())) fail(`range ${n} did not switch`);
   }
@@ -319,11 +320,61 @@ export default async function (page, { shot, fail, idle }) {
   await page.mouse.move(600, 400); await page.mouse.move(620, 420); await wait(400);
   if (/Paused/.test(await page.locator("#status").innerText())) fail("still paused after a mouse move");
 
+  // the days of both calendars do not overlap
+  const days = async (/** @type {string} */ bar) => {
+    await page.locator(`${bar} .daybtn`).click(); await wait(200);
+    const bad = await page.evaluate(b => {
+      const r = [...document.querySelectorAll(`${b} .calgrid button`)].map(x => x.getBoundingClientRect());
+      return !r.length || r.some((a, i) => r.some((c, j) => j > i && a.left < c.right - .5 && c.left < a.right - .5 && a.top < c.bottom - .5 && c.top < a.bottom - .5));
+    }, bar);
+    if (bad) fail(`days overlap in the calendar of ${bar}`);
+    await shot(`06-calendar-${bar.slice(1)}`);
+    await page.keyboard.press("Escape"); await wait(200);
+  };
+  if (await page.title() !== "holateher") fail("tab title");
+  await days("#timebar");
+
+  // settings: other vehicles in the past can be switched off, also while the slider is there
+  if (!(await page.locator("#list .row").first().isVisible())) { await page.locator("#menuBtn").click(); await wait(300); }
+  await open();
+  await days("#trackbar");
+  await page.evaluate(() => { const b = /** @type {any} */ (window).__bar; b.to(Math.round(b.points.length / 2)); });
+  await follows("before the setting");
+  await page.locator("#setBtn").click();
+  await shot("06-settings");
+  await page.locator("#setOthers").click(); await wait(300);
+  if (await layer("vehicles") !== "none" || await page.evaluate(() => /** @type {any} */ (window).__S.past)) fail("setting did not hide the other vehicles in the past");
+  await page.locator("#setOthers").click();
+  await follows("switched on again");
+  if (await layer("vehicles") !== "visible") fail("setting did not bring the other vehicles back");
+  await page.keyboard.press("Escape");
+  if (await seen("#settings") || !(await seen("#detail"))) fail("Esc did not close only the settings");
+  await page.keyboard.press("Escape"); await wait(300);
+
+  // own location: blocked = message; allowed = dot in the middle of the map, off again with a second click
+  const at0 = await page.evaluate(() => { const m = /** @type {any} */ (window).__map; return { center: m.getCenter().toArray(), zoom: m.getZoom() }; });
+  const ctx = page.context();
+  await ctx.grantPermissions([]);
+  await page.locator("#loc button").click(); await wait(500);
+  if (!(await page.locator("#loc span").isVisible()) || await page.locator("#loc .on").count()) fail("no message when the location is blocked");
+  await ctx.setGeolocation({ latitude: 47.2, longitude: 18.4, accuracy: 900 }); await ctx.grantPermissions(["geolocation"]);
+  await page.locator("#loc button").click(); await wait(3500);
+  const off = await page.evaluate(() => { const r = document.querySelector(".loc-dot")?.getBoundingClientRect(); return r ? Math.hypot(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2) : -1; });
+  if (off < 0 || off > 60) fail(`location dot missing or not in the middle (${off})`);
+  if (!(await page.locator("#setLoc").isChecked())) fail("settings do not show that the location is on");
+  await shot("06-location");
+  await page.locator("#loc button").click(); await wait(200);
+  if (await page.locator(".loc-dot").count()) fail("location dot still there after switching off");
+  await ctx.clearPermissions();
+  await page.evaluate(v => /** @type {any} */ (window).__map.jumpTo(v), at0); await wait(500);
+
   // F3 debug view
   await page.keyboard.press("F3"); await wait(400);
   if (!(await page.locator(".rm-debug").count())) fail("F3 did not open the debug view");
   await page.keyboard.press("F3");
 
+  if (await seen("#side")) { await page.locator("#menuBtn").click(); await wait(300); }
+  if (await seen("#detail")) { await page.keyboard.press("Escape"); await wait(300); }
   // phone layout: menu, list, loco at the top, nothing wider than the screen
   await page.setViewportSize({ width: 390, height: 844 }); await wait(500);
   await idle();
@@ -333,6 +384,10 @@ export default async function (page, { shot, fail, idle }) {
   await page.locator("#toolsBtn").click();
   if (!(await seen("#tools"))) fail("menu did not open on the phone");
   await shot("08-phone-menu");
+  await page.locator("#setBtn").click(); await wait(200);
+  if (!(await seen("#settings"))) fail("settings did not open on the phone");
+  await wide("settings"); await shot("08-phone-settings");
+  await page.keyboard.press("Escape"); await page.locator("#toolsBtn").click();
   await page.locator("#menuBtn").click();
   if (!(await page.locator("#side.open").count()) || await seen("#tools")) fail("List did not open from the phone menu");
   await shot("09-phone-list");

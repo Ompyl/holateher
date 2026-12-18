@@ -23,12 +23,12 @@ export class Trackbar {
    *   online?: (key: string) => boolean, runLabel: (run: any) => {name: string, text?: string, color?: string},
    *   fit: (coords: Array<[number, number]>) => void, onLive?: (live: boolean) => void,
    *   moment?: () => number|null, onOthers?: (show: boolean) => void, onMove?: (bar: Trackbar) => void,
-   *   onWindow?: (day: string|null, range: number) => void}} o
+   *   onWindow?: (day: string|null, range: number) => void, ranges?: Array<[number, string]>}} o
    *   points: [ts, lat, lon, bearing, moving, run, ...] (lat null = not in the feed); runs: run id -> anything for runLabel;
    *   days: ISO days with data; onLive(false): the slider shows the past (hide the live vehicles);
    *   moment: time of the vehicles the app shows on the map; onOthers(show): the slider is at that time (or live), so the
    *   other vehicles fit; false: slider moved away or playing (hide them, or load them for bar.ts in onMove);
-   *   onWindow: day / range changed (put them into the address)
+   *   onWindow: day / range changed (put them into the address); ranges: [days, label] of the range buttons, 0 = this train
    */
   constructor(o) {
     this.o = o;
@@ -55,7 +55,7 @@ export class Trackbar {
         <div class="grp"><button class="prev" type="button" title="Previous day with data (A)">‹</button>
           <div class="daywrap"><button class="daybtn" type="button" title="Pick a day"></button><div class="cal panel"></div></div>
           <button class="next" type="button" title="Next day with data (D)">›</button></div>
-        <div class="seg">${RANGES.map(([n, l]) => `<button type="button" data-n="${n}">${l}</button>`).join("")}</div>
+        <div class="seg">${(this.o.ranges || RANGES).map(([n, l]) => `<button type="button" data-n="${n}">${l}</button>`).join("")}</div>
         <button class="fit" type="button" title="Show the whole track">Fit</button>
         <div class="info"></div>
       </div>
@@ -124,7 +124,7 @@ export class Trackbar {
     this.stop();
     this.key = key;
     this.points = []; this.runs = {}; this.days = [];
-    this.range = RANGES.some(r => r[0] === opt.range) ? opt.range : 1;   // every vehicle starts with 24 h unless told otherwise
+    this.range = (this.o.ranges || RANGES).some(r => r[0] === opt.range) ? opt.range : 1;   // every vehicle starts with 24 h unless told otherwise
     this.day = opt.day && opt.day < T.today() ? opt.day : null;
     this.openAt = opt.at ?? null;
     this.opening = opt.at != null;       // until the track is here: not live, although there are no points yet

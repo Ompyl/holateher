@@ -111,7 +111,7 @@ header .brand span { color:var(--brand); }
 .cal .calgrid button { padding:5px 0 !important; border-radius:7px; font-size:13px; font-variant-numeric:tabular-nums; }
 .cal .calgrid button:disabled { opacity:.25; background:transparent; border-color:transparent; }
 .cal .calgrid button.today { border-color:var(--muted); }
-.cal .calgrid button.sel { background:var(--accent); border-color:var(--accent); color:#0d1418; font-weight:700; }
+.cal .calgrid button.sel { background:var(--accent) !important; border-color:var(--accent); color:#0d1418; font-weight:700; }
 
 /* debug view (debug.js, F3) */
 .rm-debug { position:fixed; z-index:30; left:10px; top:calc(100px + env(safe-area-inset-top)); pointer-events:none;

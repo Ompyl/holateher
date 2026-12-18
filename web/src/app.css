@@ -20,7 +20,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 #tools button, #toolsBtn { margin:0; background:var(--hi); border:1px solid var(--line); border-radius:8px; padding:7px 13px; cursor:pointer; white-space:nowrap; }
 #tools .ico { padding:5px 8px; } #tools .ico svg { display:block; width:24px; height:24px; } #tools .ico span { display:none; }
 #tools button:hover { border-color:var(--muted); }
-#locoBtn.on, #camBtn.on { box-shadow:inset 0 -2px 0 var(--accent); }
+#locoBtn.on, #camBtn.on, #setBtn.on { box-shadow:inset 0 -2px 0 var(--accent); }
 #toolsBtn { display:none; }
 #moreChips { margin-top:7px; }
 
@@ -33,7 +33,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 #detail .route { color:var(--muted); }
 @media (min-width:761px) { .side-collapsed .maplibregl-ctrl-bottom-right { right:0 !important; } }
 /* the clock is in the exact middle and goes when the buttons reach it */
-@media (max-width:1380px) { #clock { display:none; } }
+@media (max-width:1500px) { #clock { display:none; } }
 
 /* bottom bar: always the same height; with a vehicle open everything is in one line, Live and the day stay where they were,
    the trains of the loco float above it */
@@ -43,7 +43,7 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .trackbar-open #side { bottom:calc(var(--dock-h, 68px) + 48px); }
 @media (min-width:761px) {
   #timebar, #trackbar { font-size:16px; } #trackbar .play { flex:none; } #side { bottom:calc(var(--bar) + 10px); }
-  #timebar > button, #timebar .grp button, #trackbar .live, #trackbar .speed, #trackbar .fit, #trackbar .grp > button, #trackbar .daybtn { height:40px; padding:0 13px; font-size:16px; }
+  #timebar > button, #timebar .grp > button, #timebar .daybtn, #trackbar .live, #trackbar .speed, #trackbar .fit, #trackbar .grp > button, #trackbar .daybtn { height:40px; padding:0 13px; font-size:16px; }
   #timebar .daybtn, #trackbar .daybtn { min-width:124px; }
   #timebar .slider, #trackbar .slider { height:24px; }
   #timebar .when { min-width:140px; }
@@ -68,10 +68,25 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
   #trackbar .play { height:32px; } #trackbar .row + .row { margin-top:4px; row-gap:3px; } #trackbar .seg button { padding:3px 4px; }
 }
 
-/* railway lines button above the (i): pictogram of the current mode */
-#rails { margin:0 10px 0 0; }
-#rails .railbtn { width:38px; height:38px; padding:0; justify-content:center; background:rgba(0,0,0,.62); } #rails .railbtn:hover { background:var(--hi); }
+/* buttons above the (i): own location, railway lines (pictogram of the current mode) */
+#rails, #loc { margin:0 10px 0 0; }
+#rails .railbtn, #loc .railbtn { width:38px; height:38px; padding:0; justify-content:center; background:rgba(0,0,0,.62); } #rails .railbtn:hover, #loc .railbtn:hover { background:var(--hi); }
 #rails .railbtn svg { width:24px; height:24px; color:#e6eef0 !important; } #rails .railbtn :is(.rl, b, .chev) { display:none; }
+
+#loc { margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+#loc .railbtn { display:flex; align-items:center; border:1px solid var(--line); border-radius:8px; color:#e6eef0; cursor:pointer; } #loc .railbtn svg { width:24px; height:24px; }
+#loc .railbtn.on { color:#4aa3ff; } #loc .railbtn.wait { opacity:.6; }
+#loc span { background:rgba(8,10,11,.94); border-radius:8px; padding:7px 11px; font-size:13px; }
+.loc-dot { width:16px; height:16px; box-sizing:border-box; border-radius:50%; background:#2f8dff; border:2.500px solid #fff; box-shadow:0 0 5px rgba(0,0,0,.6); pointer-events:none; z-index:3; }
+
+/* settings */
+#settings { position:absolute; z-index:16; top:calc(var(--head) + 6px + env(safe-area-inset-top)); right:10px; width:340px; max-width:calc(100vw - 20px); padding:6px 14px; border-radius:10px; background:var(--bg); box-shadow:0 10px 30px rgba(0,0,0,.5); }
+#settings label { display:flex; align-items:center; gap:14px; padding:10px 0; cursor:pointer; } #settings label[hidden], #settings[hidden] { display:none; }
+#settings label + label { border-top:1px solid var(--line); }
+#settings label span { flex:1; font-size:15px; } #settings small { display:block; color:var(--muted); font-size:12.5px; line-height:16px; margin-top:2px; }
+#settings input { appearance:none; flex:none; width:42px; height:24px; margin:0; border-radius:12px; background:#3a4449; position:relative; cursor:pointer; transition:background .15s; }
+#settings input::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:transform .15s; }
+#settings input:checked { background:var(--accent); } #settings input:checked::after { transform:translateX(18px); }
 
 /* live stream of a station: only the video, at its place on the map */
 .cam-pop { z-index:5; } .cam-pop.off { visibility:hidden; pointer-events:none; }

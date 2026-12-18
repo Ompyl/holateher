@@ -100,11 +100,11 @@ export const speedLegend = () => `<div class="rm-speed"><div class="bar" style="
 
 function chevron() {
   const c = document.createElement("canvas");
-  c.width = c.height = 20;
+  c.width = c.height = 32;
   const g = c.getContext("2d");
-  g.strokeStyle = "rgba(255,255,255,.95)"; g.lineWidth = 3; g.lineCap = g.lineJoin = "round";
-  g.beginPath(); g.moveTo(7, 5); g.lineTo(13, 10); g.lineTo(7, 15); g.stroke();
-  return g.getImageData(0, 0, 20, 20);
+  g.lineJoin = "round"; g.strokeStyle = "#000"; g.lineWidth = 5; g.fillStyle = "#fff";
+  g.beginPath(); g.moveTo(8, 6); g.lineTo(27, 16); g.lineTo(8, 26); g.lineTo(13, 16); g.closePath(); g.stroke(); g.fill();
+  return g.getImageData(0, 0, 32, 32);
 }
 
 /**
@@ -139,14 +139,16 @@ export function trackLayer(map, o) {
   add({ id: `${id}-gap`, type: "line", source: id, filter: ["get", "gap"],
     paint: { "line-color": "#dfe7ea", "line-width": mapW(2.2, 2.2), "line-dasharray": [1.5, 2], "line-offset": offset } });
   add({ id: `${id}-casing`, type: "line", source: id, layout: round, filter: solid,
-    paint: { "line-color": "#0d1418", "line-width": mapW(5.5, 9.5), "line-offset": offset } });
+    paint: { "line-color": "#000", "line-width": mapW(7, 11.5), "line-offset": offset } });
   add({ id: `${id}-line`, type: "line", source: id, layout: round, filter: solid,
     paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": mapW(3.5, 7), "line-offset": offset } });
   // the part after the slider: flat line ends, round ones would overlap and show as beads when translucent
+  add({ id: `${id}-later-casing`, type: "line", source: id, layout: { "line-join": "round" }, filter: solid,
+    paint: { "line-color": "#000", "line-width": mapW(5, 8.5), "line-offset": offset, "line-opacity": 0 } });
   add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round" }, filter: solid,
     paint: { "line-color": ["interpolate", ["linear"], ["get", "kmh"], ...SPEED_STOPS.flat()], "line-width": mapW(2.5, 5), "line-offset": offset, "line-opacity": 0 } });
   add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, [">", ["get", "kmh"], 5]],
-    layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "rm-chevron", "icon-size": mapW(0.6, 1),
+    layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "rm-chevron", "icon-size": zoomW(0.75, 1.15), "icon-offset": [0, 2],
               "icon-allow-overlap": true, "icon-rotation-alignment": "map" } });
   // stop: purple disc (size = duration) with a dark centre; hidden in the overview
   const radius = ["interpolate", ["linear"], ["get", "min"], 2, 6, 30, 10, 180, 16, 720, 20];
@@ -187,9 +189,10 @@ export function trackLayer(map, o) {
       const op = (/** @type {number} */ a, /** @type {number} */ b) => /** @type {any} */ (i === Infinity ? a : ["case", ["<", ["get", "i"], i], a, b]);
       map.setPaintProperty(`${id}-line`, "line-opacity", op(1, 0));
       map.setPaintProperty(`${id}-later`, "line-opacity", op(0, 0.45));
-      map.setPaintProperty(`${id}-casing`, "line-opacity", op(0.6, 0));
+      map.setPaintProperty(`${id}-casing`, "line-opacity", op(1, 0));
+      map.setPaintProperty(`${id}-later-casing`, "line-opacity", op(0, 0.4));
       map.setPaintProperty(`${id}-gap`, "line-opacity", op(0.85, 0.3));
-      map.setPaintProperty(`${id}-arrows`, "icon-opacity", op(0.85, 0));
+      map.setPaintProperty(`${id}-arrows`, "icon-opacity", op(1, 0));
     },
     /** @param {[number, number]|null} at [lon, lat], null = no marker */
     marker(at) { marked = !!at; src(`${id}-cursor`).setData(at ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } } : EMPTY); },

@@ -14,6 +14,7 @@ import { trackLayer } from "./kit/track.js";
 import { Trackbar } from "./kit/trackbar.js";
 import { initDebug } from "./kit/debug.js";
 import { initWebcams } from "./webcams.js";
+import { initLocation } from "./location.js";
 import { fmtEvn, shortNo, kindOf, isDiesel, isPassengerStock, countryOf, photosUrl, parseCsv, toCsv } from "./evn.js";
 
 const cfg = __APP__;
@@ -44,7 +45,7 @@ const SWITCHES = [
 const BORDER = /^(Záhony|Csop|Fényeslitke|Eperjeske|Mándok|Tuzsér|Komoró|Tiszabezdéd)/;
 const SHUTTLE = { key: "shuttle", label: "Záhony–Csop", title: "List the locos that only run between the yards around Záhony and Csop" };
 
-setBrand(cfg.brand || cfg.name, cfg.title);
+setBrand(cfg.brand || cfg.name, cfg.name);
 
 // ---------------------------------------------------------------- state
 const q0 = new URLSearchParams(location.search);
@@ -106,6 +107,7 @@ const rails = document.createElement("div");
 rails.id = "rails"; rails.className = "maplibregl-ctrl";
 railSwitcher(map, rails, st, { modes: { usage: "Infrastructure", voltage_frequency: "Electrification" }, toggle: true });
 map.addControl({ onAdd: () => rails, onRemove: () => rails.remove() }, "bottom-right");
+const loc = initLocation(map, st);       // above the railway lines button
 initWebcams(map);
 const vehicles = iconLayer(map, {
   px: [46, 80], accent: SELECTED, pulse: true,
@@ -120,6 +122,7 @@ const bar = new Trackbar({
     return d;
   },
   days: async id => [...new Set((await api(`api/days?id=${id}`)).buckets.flatMap((/** @type {number} */ t) => [T.isoDay(t), T.isoDay(t + 21599)]))],
+  ranges: [[1, "24h"], [3, "3d"], [7, "7d"], [14, "14d"]],      // one single train: the chips above the bar
   online: id => S.vehicles.some(v => v.id === id),
   runLabel: r => ({ name: r.number || "?", text: routeOf(r), color: r.type === "T" ? COLORS.freight : r.type === "S" ? COLORS.passenger : undefined }),
   fit: coords => fitVisible(map, coords, { maxZoom: 13, gap: 55 }),
@@ -127,11 +130,19 @@ const bar = new Trackbar({
     if (live && S.sel && tb.mode !== "live") tb.goLive();
   },
   moment: () => S.live ? null : S.ts,
-  // slider at another time than the map: the other vehicles follow it
-  onOthers: same => { S.past = same ? null : { ts: null, vehicles: bar.ts ? S.vehicles : [] }; render(); },
+  onOthers: () => applyOthers(),
   onMove: () => { renderDetail(); followSlider(); },
   onWindow: (day, range) => { tb.setHashParam("day", day); tb.setHashParam("days", range === 1 ? null : range); },
 });
+
+/** Slider at another time than the map: the other vehicles follow it, or are hidden (settings). */
+function applyOthers() {
+  const same = bar.others, follow = st.get("pastOthers", true);
+  S.past = same || !follow ? null : { ts: null, vehicles: bar.ts ? S.vehicles : [] };
+  vehicles.show(same || follow);
+  render();
+  followSlider();
+}
 
 /** Load all vehicles for the moment of the slider: one request at a time, always for the newest position. */
 let following = false;
@@ -387,6 +398,20 @@ $("toolsBtn").addEventListener("click", () => openTools(!toolsOpen()));
 $("tools").addEventListener("click", e => { if (/** @type {HTMLElement} */ (e.target).closest("button")) openTools(false); });
 map.on("click", () => openTools(false));
 onEsc(() => { if (!toolsOpen()) return false; openTools(false); return true; }, 28);
+// settings
+const openSettings = (/** @type {boolean} */ on) => { $("settings").hidden = !on; $("setBtn").setAttribute("aria-expanded", String(on)); $("setBtn").classList.toggle("on", on); };
+$("setBtn").addEventListener("click", () => openSettings(!!$("settings").hidden));
+addEventListener("pointerdown", e => { if (!$("settings").hidden && !/** @type {HTMLElement} */ (e.target).closest("#settings, #setBtn")) openSettings(false); });
+// a focused switch counts as typing for onEsc
+$("settings").addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); openSettings(false); $("setBtn").focus(); } });
+onEsc(() => { if ($("settings").hidden) return false; openSettings(false); return true; }, 29);
+const setOthers = /** @type {HTMLInputElement} */ ($("setOthers")), setLoc = /** @type {HTMLInputElement} */ ($("setLoc"));
+setOthers.checked = st.get("pastOthers", true);
+setOthers.addEventListener("change", () => { st.set("pastOthers", setOthers.checked); applyOthers(); });
+$("setLocRow").hidden = !loc.available;
+setLoc.checked = loc.on;
+setLoc.addEventListener("change", () => loc.toggle(setLoc.checked));
+loc.onChange = on => { setLoc.checked = on; };
 // MapLibre zoom n shows the same scale as zoom n + 1 of the 256 px tile maps
 const view = () => { const c = map.getCenter(); return { lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), z: Math.round(map.getZoom() + 1) }; };
 $("googleBtn").addEventListener("click", () => { const p = view(); window.open(`https://www.google.com/maps/@${p.lat},${p.lon},${p.z}z`, "_blank", "noopener"); });
