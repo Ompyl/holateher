@@ -12,7 +12,7 @@ body { background:#000; }
 .cal.open { background:var(--bg); }
 header { flex-wrap:nowrap; height:calc(var(--head) + env(safe-area-inset-top)); }
 #logo { min-width:0; }
-header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:nowrap; }
+header .brand { color:inherit; text-decoration:none; font-size:28px; line-height:32px; font-weight:800; white-space:nowrap; }
 #status { font-size:14px; line-height:19px; white-space:nowrap; } #status b { color:var(--text); }
 #clock { position:absolute; left:50%; transform:translateX(-50%); font-size:28px; font-weight:600; letter-spacing:.5px;
          font-variant-numeric:tabular-nums; cursor:default; user-select:none; -webkit-user-select:none; }
@@ -93,14 +93,10 @@ header .brand { font-size:28px; line-height:32px; font-weight:800; white-space:n
 .cam-pop .maplibregl-popup-content { padding:0; overflow:hidden; border-radius:8px; background:#000; }
 .cam-video { width:min(400px, calc(100vw - 30px)); }
 .cam-video .pic { position:relative; overflow:hidden; aspect-ratio:16/9; cursor:pointer; }
-/* blurs YouTube's pause button away at the first start */
-.cam-video .pic i { display:none; position:absolute; left:50%; top:50%; width:120px; height:120px; margin:-60px; pointer-events:none;
-  backdrop-filter:blur(18px) brightness(.55); -webkit-mask:radial-gradient(closest-side, #000 55%, transparent); mask:radial-gradient(closest-side, #000 55%, transparent); }
-.cam-video:not(.ready) iframe.early ~ i { display:block; }
 .cam-video .pic span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
-.cam-video.ready .pic span, .cam-video iframe.early ~ span { display:none; }
+.cam-video.ready .pic span { display:none; }
 .cam-video iframe { position:absolute; left:0; top:-66px; width:100%; height:calc(100% + 132px); border:0; pointer-events:none; opacity:0; }
-.cam-video iframe.ready, .cam-video iframe.early { opacity:1; }
+.cam-video iframe.ready { opacity:1; }
 .cam-video .past b.wait { opacity:.5; }
 .cam-video.hls .pic { aspect-ratio:4/3; } .cam-video.hls .past { display:none; }
 .cam-video video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; pointer-events:none; } .cam-video video.ready { opacity:1; }

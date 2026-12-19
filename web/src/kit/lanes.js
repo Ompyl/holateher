@@ -11,15 +11,15 @@ const TAPER_M = 500, TAPER = 6;  // from the centre line into a lane: over this 
 
 /**
  * @typedef {{ax: number, ay: number, bx: number, by: number, dx: number, dy: number, len: number, prev: number, next: number,
- *   paired: boolean, used: Array<[number, number, number]>}} Seg   part of a centre line; prev / next in time, -1 = end;
- *   used: [from, to, lane] of the passes laid so far, lane 1 = right of the direction of the centre line
+ *   paired: boolean, used: Array<[number, number, number, number]>}} Seg   part of a centre line; prev / next in time, -1 = end;
+ *   used: [from, to, lane, piece] of the passes laid so far, lane 1 = right of the direction of the centre line
  */
 
 /**
  * @param {{coords: Array<[number, number]>, pieces: Array<{i: number, j: number, gap: boolean}>}} t  from analyseTrack
- * @returns {Array<{k: number, side: number, order: number, top: boolean, coords: Array<[number, number]>}>}  in time order;
+ * @returns {Array<{k: number, side: number, order: number, by: number, coords: Array<[number, number]>}>}  in time order;
  *   k = index of the piece; side: 1 = right of its direction, -1 = left, 0 = alone, between = on the way into a lane;
- *   order: higher = newer, the same within one run; top: no newer way on it
+ *   order: higher = newer, the same within one run; by: the next newer piece that lies on it, -1 = none
  */
 export function layTracks(t) {
   if (!t.coords.length) return [];
@@ -68,7 +68,7 @@ export function layTracks(t) {
     return null;
   };
 
-  /** @typedef {{k: number, coords: Array<number[]>, parts: Array<[number, number, number]>, same: boolean, own: number, ux: number, uy: number, len: number, side: number, top: boolean}} Laid */
+  /** @typedef {{k: number, coords: Array<number[]>, parts: Array<[number, number, number]>, same: boolean, own: number, ux: number, uy: number, len: number, side: number, by: number}} Laid */
   /** @type {Array<Laid|null>} */
   const res = new Array(t.pieces.length).fill(null);
   // 1. geometry, newest first: along a centre line that is there, else a new part of one
@@ -77,7 +77,7 @@ export function layTracks(t) {
     if (p.gap) continue;
     const [ax, ay] = xy[p.i], [bx, by] = xy[p.j], len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
     const a = snap(ax, ay, ux, uy), b = a && snap(bx, by, ux, uy), m = b && snap((ax + bx) / 2, (ay + by) / 2, ux, uy);
-    const base = { k, ux, uy, len, side: 0, top: true };
+    const base = { k, ux, uy, len, side: 0, by: -1 };
     if (a && b && m) {
       const w = walk(a, b, len * 1.6 + 2 * NEAR_M);
       const parts = w ? w.parts : /** @type {Array<[number, number, number]>} */ ([[m.s, 0, 1]]);
@@ -125,9 +125,11 @@ export function layTracks(t) {
       for (const r of stretch) {
         r.side = right > 0 ? -1 : 1;
         const lane = r.side * (r.same ? 1 : -1);
-        r.top = r.parts.some(([s, f0, f1]) => !segs[s].used.some(x => x[2] === lane && x[0] <= (f0 + f1) / 2 && x[1] >= (f0 + f1) / 2));
+        // only if all of it is covered; then from the moment the last part is
+        const over = r.parts.map(([s, f0, f1]) => segs[s].used.filter(x => x[2] === lane && x[0] <= (f0 + f1) / 2 && x[1] >= (f0 + f1) / 2).pop()?.[3] ?? -1);
+        r.by = over.includes(-1) ? -1 : Math.max(...over);
       }
-      for (const r of stretch) for (const [s, f0, f1] of r.parts) segs[s].used.push([f0, f1, r.side * (r.same ? 1 : -1)]);
+      for (const r of stretch) for (const [s, f0, f1] of r.parts) segs[s].used.push([f0, f1, r.side * (r.same ? 1 : -1), r.k]);
       i = h;
     }
   }
@@ -139,7 +141,7 @@ export function layTracks(t) {
     if (before) {
       r.coords = [before.coords[before.coords.length - 1], ...r.coords.slice(1)];       // instead of its own start: no hook between two lines
     }
-    const put = (/** @type {number} */ side, /** @type {Array<number[]>} */ c) => out.push({ k: r.k, side, order, top: r.top, coords: c.map(lonLat) });
+    const put = (/** @type {number} */ side, /** @type {Array<number[]>} */ c) => out.push({ k: r.k, side, order, by: r.by, coords: c.map(lonLat) });
     const s0 = run[n - 1]?.side || 0, s1 = after?.side || 0;
     if (r.side || (!s0 && !s1)) return void put(r.side, r.coords);
     // alone, next to a shared stretch: cut the ends into small steps

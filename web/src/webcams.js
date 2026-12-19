@@ -5,8 +5,7 @@
 // Only the picture is wanted: the player gets no pointer events (no buttons on hover), and as YouTube shows its title and
 // buttons for almost 4 s after every start or jump, a player stays invisible until they are gone. A jump therefore loads in a
 // second player behind the first one, which goes on until the new picture is clean: no black, no buttons.
-// The very first start is shown at once. The player is higher than its window (app.css), so title and bottom bar lie outside;
-// the pause button in the middle is blurred until it is gone.
+// The very first start waits for the clean picture too.
 //
 // Page in the background (other tab, minimised, covered): YouTube stops a muted video at once and shows its buttons when it
 // goes on. So the sound is off by volume 0 instead of mute (allowed after the first click on the page), which keeps it running;
@@ -63,7 +62,6 @@ function player(box, cam, ago, onClean) {
     }
     if (clean || !jumped || d.playerState == null) return;
     clearTimeout(timer);
-    if (d.playerState === 1 && !box.querySelector("iframe.ready")) f.classList.add("early");
     if (d.playerState === 1) timer = window.setTimeout(() => { clean = true; f.classList.add("ready"); silent(); onClean(); }, BUTTONS_GONE_MS);
   };
   /** volume 0 instead of mute, see top; without a click on the page before, the browser would stop the video */
@@ -131,7 +129,7 @@ export function initWebcams(map) {
     const el = document.createElement("div");
     const page = cam.page || `https://www.youtube.com/watch?v=${cam.video}`;
     el.className = cam.hls ? "cam-video hls" : "cam-video";
-    el.innerHTML = `<div class="pic" title="${esc(cam.name)}: open ${cam.credit ? esc(cam.credit) : "the stream on YouTube"}"><span>Live stream starts…</span><i></i></div>
+    el.innerHTML = `<div class="pic" title="${esc(cam.name)}: open ${cam.credit ? esc(cam.credit) : "the stream on YouTube"}"><span>Live stream starts…</span></div>
       ${cam.credit ? `<div class="credit">${esc(cam.name)} · <a href="${esc(page)}" target="_blank" rel="noopener">${esc(cam.credit)}</a></div>` : ""}
       <div class="past"><input type="range" min="${-WINDOW_S}" max="0" step="60" value="0" aria-label="Go back in the stream, up to 12 hours"><b></b></div>`;
     const pic = /** @type {HTMLElement} */ (el.querySelector(".pic"));

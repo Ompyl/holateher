@@ -2,7 +2,7 @@
 // DST days have 23 / 25 hours, midnight must stay midnight, days must never be skipped or doubled.
 import assert from "node:assert/strict";
 import { timeIn, fmtDelay } from "../src/kit/util.js";
-import { analyseTrack } from "../src/kit/track.js";
+import { analyseTrack, trackArrows } from "../src/kit/track.js";
 import { layTracks } from "../src/kit/lanes.js";
 
 const T = timeIn("Europe/Vienna");
@@ -73,11 +73,27 @@ const twice = way([0, 10000], [10000, 10000, 3000], [0, 0, 3000], [0, 10000, 20]
 assert.ok(sides(twice)[1] >= 19 && sides(twice)[-1] >= 19, "twice the same direction: newest right, older left");
 assert.ok(layTracks(twice).filter(l => l.side === -1).every(l => Math.abs(l.coords.at(-1)[1] - (47 + 20 / 110540)) < 1e-6), "the older one follows the line of the newest");
 const shunt = way(...Array.from({ length: 10 }, (_, i) => i % 2 ? [3000, 0] : [0, 3000])), laid = layTracks(shunt);
-assert.ok(laid.filter(l => l.top).length <= 14 && laid.at(-1).top, "10 times back and forth: only two ways are on top, the newest too");
+assert.ok(laid.filter(l => l.by < 0).length <= 14 && laid.at(-1).by < 0, "10 times back and forth: only two ways are on top, the newest too");
+assert.ok(laid.every(l => l.by < 0 || l.by > l.k), "covered only by newer ones");
 assert.ok(laid.every(l => l.side === 1), "back and forth: always right of the direction");
 const part = way([0, 10000], [10000, 6000, 30]);
 assert.ok(layTracks(part).some(l => l.side > 0 && l.side < 1), "from alone into a lane step by step");
 for (const [t, what] of /** @type {Array<[any, string]>} */ ([[twice, "twice"], [shunt, "shunting"], [part, "partly"]])) whole(t, what);
+// arrows: evenly along the way, the same ones stay when it grows, half as many per zoom level further out
+const long = way([0, 60000]), ar = t => trackArrows(t, layTracks(t)), far = ar(long);
+assert.ok(far.length > 100 && far.every(a => Math.abs(a.bearing - 90) < 1), "arrows point to the east");
+assert.deepEqual(ar(way([0, 70000])).slice(0, far.length), far, "a longer way keeps its arrows");
+const seen = z => far.filter(a => a.z <= z).length;
+assert.ok(seen(7) >= 2 && Math.abs(seen(12) / seen(11) - 2) < 0.1, "fewer arrows further out");
+const both = ar(way([0, 60000], [60000, 0]));
+for (const z of [7, 10, 13]) {
+  const l = both.filter(a => a.z <= z), min = 17 * 78271.5 * Math.cos(47 * Math.PI / 180) / 2 ** z;
+  assert.ok(Math.min(l.filter(a => a.bearing > 0).length, l.filter(a => a.bearing < 0).length) >= l.length / 3, `arrows of both directions at zoom ${z}`);
+  assert.ok(l.every((a, i) => l.every((b, j) => i >= j || Math.abs(a.at[0] - b.at[0]) * 75900 >= min)), `arrows do not cover each other at zoom ${z}`);
+}
+const t0 = performance.now(), big = ar(way(...Array.from({ length: 28 }, (_, i) => i % 2 ? [250000, 0] : [0, 250000])));
+assert.ok(big.length > 500 && performance.now() - t0 < 1500, "7000 km: fast enough");
+console.log(`7000 km laid in ${Math.round(performance.now() - t0)} ms`);
 const cross = layTracks(analyseTrack([[0, 47, lon(0)], [30, 47, lon(1000)], [60, 47.005, lon(1000)], [90, 47.005, lon(500)], [120, 46.995, lon(500)]]));
 assert.ok(cross.every(l => l.side === 0) && cross.length === 4, "crossing ways stay as they are");
 console.log("unit checks OK");

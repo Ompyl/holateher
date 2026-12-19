@@ -119,6 +119,69 @@ export function analyseTrack(points) {
   return { coords, times, pieces, stops, speedAt, km: m / 1000, vmax };
 }
 
+const ARROW_Z = 13, ARROW_PX = 42, ARROW_FREE_PX = 18;      // all arrows from this zoom on, about this far apart (half as many per level further out); least distance
+/**
+ * Direction arrows at fixed places: every so many metres of the way, counted from its start, so they stay when it grows.
+ * Where one would touch the arrow of another way it moves a little along its own way, or comes at a closer zoom.
+ * @param {ReturnType<typeof analyseTrack>} t @param {ReturnType<typeof layTracks>} laid
+ * @returns {Array<{at: [number, number], bearing: number, side: number, k: number, by: number, z: number}>}  z: from this zoom on
+ */
+export function trackArrows(t, laid) {
+  /** @type {Array<{m: number, d: number, a: [number, number], b: [number, number], l: typeof laid[0]}>} */
+  const legs = [];
+  let m = 0;
+  for (const l of laid) {
+    if (t.pieces[l.k].kmh <= 5) continue;                                       // shunting and jitter
+    for (let i = 1; i < l.coords.length; i++) {
+      const d = distM(l.coords[i - 1], l.coords[i]);
+      if (d > 0) legs.push({ m, d, a: l.coords[i - 1], b: l.coords[i], l });
+      m += d;
+    }
+  }
+  if (!legs.length) return [];
+  const cos = Math.cos(legs[0].a[1] * Math.PI / 180), metres = (/** @type {number} */ px, /** @type {number} */ z) => px * 78271.5 * cos / 2 ** z;
+  const step = metres(ARROW_PX, ARROW_Z), last = ARROW_Z + 2, res = [];
+  /** per zoom level: places taken, by cell */
+  const taken = Array.from({ length: last + 1 }, () => /** @type {Map<number, number[][]>} */ (new Map())), cell = (/** @type {number} */ i, /** @type {number} */ j) => i * 4194304 + j;
+  const size = taken.map((_, z) => metres(ARROW_FREE_PX, z));
+  /** the arrow at x metres */
+  const place = (/** @type {number} */ x) => {
+    if (x <= 0 || x >= m) return null;
+    let lo = 0, hi = legs.length - 1;
+    while (lo < hi) { const c = (lo + hi + 1) >> 1; if (legs[c].m <= x) lo = c; else hi = c - 1; }
+    const { m: m0, d, a, b, l } = legs[lo], f = Math.min(1, (x - m0) / d);
+    if (!Number.isInteger(l.side)) return null;                                 // on the way into a lane
+    return { at: /** @type {[number, number]} */ ([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]), side: l.side, k: l.k, by: l.by,
+      bearing: Math.atan2((b[0] - a[0]) * cos, b[1] - a[1]) * 180 / Math.PI };
+  };
+  const free = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z, /** @type {number} */ k, /** @type {number} */ end) => {
+    const s = size[z], cx = Math.floor(x / s), cy = Math.floor(y / s);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++)
+      for (const q of taken[z].get(cell(i, j)) || []) 
+        if (Math.max(q[2], k) < Math.min(q[3], end) && Math.hypot(q[0] - x, q[1] - y) < s) return false;        // only if both show at the same time
+    return true;
+  };
+  const all = Array.from({ length: Math.floor(m / step) }, (_, i) => ({ n: i + 1, z: Math.max(4, ARROW_Z - Math.log2((i + 1) & -(i + 1))) }));
+  for (const { n, z: z0 } of all.sort((p, q) => p.z - q.z || p.n - q.n)) {
+    search: for (let z = z0; z <= last; z++) for (const shift of [0, 0.5, -0.5, 0.25, -0.25]) {
+      const p = place(n * step + shift * metres(ARROW_PX, z));
+      if (!p) continue;
+      const x = p.at[0] * 111320 * cos, y = p.at[1] * 110540;
+      let ok = true;
+      const end = p.by < 0 ? Infinity : p.by, spot = [x, y, p.k, end];
+      for (let c = z; ok && c <= last; c++) ok = free(x, y, c, p.k, end);                 // also at the closer zooms: others may have come there before
+      if (!ok) continue;
+      for (let c = z; c <= last; c++) {
+        const key = cell(Math.floor(x / size[c]), Math.floor(y / size[c])), list = taken[c].get(key);
+        if (list) list.push(spot); else taken[c].set(key, [spot]);
+      }
+      res.push({ ...p, z });
+      break search;
+    }
+  }
+  return res.sort((p, q) => p.k - q.k);
+}
+
 /** Legend: speed gradient with ticks, stop and gap symbols (CSS classes in kit.css). */
 export const speedLegend = () => `<div class="rm-speed"><div class="bar" style="background:linear-gradient(to right, ${
   SPEED_STOPS.map(([v, c]) => `${c} ${Math.round(v / SPEED_CAP * 100)}%`).join(", ")})"></div>
@@ -129,8 +192,8 @@ function chevron() {
   const c = document.createElement("canvas");
   c.width = c.height = 32;
   const g = c.getContext("2d");
-  g.lineJoin = "round"; g.strokeStyle = "#000"; g.lineWidth = 4.5; g.fillStyle = "#c3cacd";
-  g.beginPath(); g.moveTo(7, 9.5); g.lineTo(27, 16); g.lineTo(7, 22.5); g.lineTo(10, 16); g.closePath(); g.stroke(); g.fill();
+  g.lineJoin = "round"; g.strokeStyle = "#000"; g.lineWidth = 4; g.fillStyle = "#e3e8ea";
+  g.beginPath(); g.moveTo(6, 9); g.lineTo(28, 16); g.lineTo(6, 23); g.lineTo(17, 16); g.closePath(); g.stroke(); g.fill();
   return g.getImageData(0, 0, 32, 32);
 }
 
@@ -159,6 +222,7 @@ export function trackLayer(map, o) {
   if (!map.hasImage("rm-chevron")) map.addImage("rm-chevron", chevron(), { pixelRatio: 2 });
   map.addImage(img, locoSymbol(), { pixelRatio: 2 });
   map.addSource(id, { type: "geojson", data: EMPTY });
+  map.addSource(`${id}-arrows`, { type: "geojson", data: EMPTY });
   map.addSource(`${id}-stops`, { type: "geojson", data: EMPTY, cluster: true, clusterRadius: 26, clusterMaxZoom: 14,
     clusterProperties: { min: ["+", ["get", "min"]] } });
   map.addSource(`${id}-cursor`, { type: "geojson", data: EMPTY });
@@ -172,17 +236,17 @@ export function trackLayer(map, o) {
   add({ id: `${id}-gap`, type: "line", source: id, filter: ["get", "gap"],
     paint: { "line-color": "#dfe7ea", "line-width": ways(0.42), "line-dasharray": [1.5, 2] } });
   // the part after the slider: flat line ends, round ones would overlap and show as beads when translucent
-  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: ["all", solid, ["get", "top"], ["<", part, 2]],
+  add({ id: `${id}-later`, type: "line", source: id, layout: { "line-join": "round", "line-sort-key": ["get", "z"] }, filter: ["all", solid, ["==", ["get", "by"], -1], ["<", part, 2]],
     paint: { "line-color": ["case", ["==", part, 0], "#000", colors(0.1)], "line-width": ways(["match", part, 0, EDGE * 0.8, 0.75]), "line-offset": ways(["*", OFF, side]), "line-opacity": 0 } });
   add({ id: `${id}-line`, type: "line", source: id, layout: { ...round, "line-sort-key": ["get", "z"] }, filter: solid,
     paint: { "line-color": ["match", part, 0, "#000", 1, colors(0.45), colors(0)], "line-width": ways(["match", part, 0, EDGE, 1, 1, 0.9]),
              "line-blur": ways(["match", part, 2, 0.45, 0]), "line-offset": ways(["*", OFF, side]) } });
-  const arrow = /** @type {[number, number]} */ ([0.62, 0.95]), sizeAt = (/** @type {number} */ z) => arrow[0] + (arrow[1] - arrow[0]) * Math.min(1, (z - 6) / 8);
+  const arrow = /** @type {[number, number]} */ ([0.72, 0.95]), sizeAt = (/** @type {number} */ z) => arrow[0] + (arrow[1] - arrow[0]) * Math.min(1, (z - 6) / 8);
   const shift = (/** @type {number} */ z) => { const y = OFF * widthAt(z) / sizeAt(z); return ["match", side, 1, ["literal", [0, y]], -1, ["literal", [0, -y]], ["literal", [0, 0]]]; };
-  add({ id: `${id}-arrows`, type: "symbol", source: id, minzoom: 8, filter: ["all", solid, ["==", part, 1], ["in", side, ["literal", [-1, 0, 1]]], [">", ["get", "kmh"], 5]],
-    layout: { "symbol-placement": "line", "symbol-spacing": 80, "icon-image": "rm-chevron", "icon-size": zoomW(...arrow),
-              "icon-offset": ["interpolate", ["linear"], ["zoom"], ...[8, 9, 11, 14, 15, 16].flatMap(z => [z, shift(z)])],
-              "icon-allow-overlap": true, "icon-rotation-alignment": "map" } });
+  add({ id: `${id}-arrows`, type: "symbol", source: `${id}-arrows`, filter: ["<=", ["get", "z"], ["zoom"]],
+    layout: { "icon-image": "rm-chevron", "icon-size": zoomW(...arrow), "icon-rotate": ["-", ["get", "bearing"], 90], "icon-rotation-alignment": "map",
+              "icon-offset": ["interpolate", ["linear"], ["zoom"], ...[5, 7, 9, 11, 14, 15, 16].flatMap(z => [z, shift(z)])],
+              "icon-allow-overlap": true, "icon-ignore-placement": true } });
   // stop: purple disc (size = duration) with a dark centre; hidden in the overview
   const radius = ["interpolate", ["linear"], ["get", "min"], 2, 6, 30, 10, 180, 16, 720, 20];
   add({ id: `${id}-stop`, type: "circle", source: `${id}-stops`, minzoom: 8,
@@ -208,14 +272,17 @@ export function trackLayer(map, o) {
   let shown = NaN, imgSeq = 0;
   /** Ways into the map: their place is the same for every position of the slider. @param {ReturnType<typeof analyseTrack>|null} t */
   function draw(t) {
-    if (!t) return src(id).setData(EMPTY);
+    if (!t) { src(`${id}-arrows`).setData(EMPTY); return src(id).setData(EMPTY); }
     const feature = (/** @type {object} */ properties, /** @type {any} */ coordinates) => ({ type: "Feature", properties, geometry: { type: "LineString", coordinates } });
     const laid = layTracks(t), from = new Map(), to = new Map();
     for (const l of laid) { if (!from.has(l.k)) from.set(l.k, l.coords[0]); to.set(l.k, l.coords[l.coords.length - 1]); }
     src(id).setData({ type: "FeatureCollection", features: [
       ...t.pieces.flatMap((p, k) => p.gap ? [feature({ gap: true, i: p.j - 1 }, [to.get(k - 1) || t.coords[p.i], from.get(k + 1) || t.coords[p.j]])] : []),
-      ...laid.flatMap(l => [0, 1, 2].map(part => feature({ gap: false, part, side: l.side, top: l.top, z: 3 * l.order + part,
+      ...laid.flatMap(l => [0, 1, 2].map(part => feature({ gap: false, part, side: l.side, by: l.by, z: 3 * l.order + part,
         kmh: t.pieces[l.k].kmh, i: t.pieces[l.k].j - 1 }, l.coords)))] });
+    // by: index of the point from which on a newer way covers this one
+    src(`${id}-arrows`).setData({ type: "FeatureCollection", features: trackArrows(t, laid).map(a => ({ type: "Feature",
+      properties: { side: a.side, bearing: a.bearing, z: a.z, i: t.pieces[a.k].j - 1, by: a.by < 0 ? 1e9 : t.pieces[a.by].j - 1 }, geometry: { type: "Point", coordinates: a.at } })) });
   }
   const api = {
     /** @param {ReturnType<typeof analyseTrack>|null} t @param {{minStopS?: number}} [opt] */
@@ -233,7 +300,7 @@ export function trackLayer(map, o) {
       map.setPaintProperty(`${id}-line`, "line-opacity", op(1, 0));
       map.setPaintProperty(`${id}-later`, "line-opacity", op(0, 0.45));
       map.setPaintProperty(`${id}-gap`, "line-opacity", op(0.85, 0.3));
-      map.setPaintProperty(`${id}-arrows`, "icon-opacity", op(1, 0));
+      map.setPaintProperty(`${id}-arrows`, "icon-opacity", ["case", ["all", ["<", ["get", "i"], Math.min(i, 1e8)], [">=", ["get", "by"], Math.min(i, 1e8)]], 1, 0]);
     },
     /** @param {[number, number]|null} at [lon, lat], null = no marker */
     marker(at) { marked = !!at; src(`${id}-cursor`).setData(at ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } } : EMPTY); },

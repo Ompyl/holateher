@@ -301,8 +301,8 @@ export default async function (page, { shot, fail, idle }) {
   await page.locator(CAM).hover(); await wait(1000);
   const src = await page.locator(".cam-video iframe").getAttribute("src") || "";
   if (!/mute=1/.test(src) || !/controls=0/.test(src)) fail("stream not muted or with controls");
-  await page.locator(".cam-video iframe.early").waitFor({ timeout: 3500 }).catch(() => fail("the first start of the stream is not shown at once"));
-  if (await page.locator(".cam-video iframe.early:not(.ready)").count() && !(await seen(".cam-video .pic i"))) fail("YouTube's pause button is not covered at the first start");
+  const hiddenNow = await page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cam-video iframe"))).opacity);
+  if (hiddenNow !== "0" && !(await page.locator(".cam-video iframe.ready").count())) fail("stream shown with YouTube's buttons");
   await wait(4800);
   if (!(await page.locator(".cam-video iframe.ready").count())) fail("stream stays covered");
   await page.mouse.move(300, 300); await wait(500);
